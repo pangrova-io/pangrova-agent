@@ -36,7 +36,7 @@ function blankConnection(): Connection {
     tlsMode: 'system',
     readOnlyRole: true,
     status: 'disconnected',
-    color: '#55c9b4',
+    color: '#a78bfa',
   };
 }
 

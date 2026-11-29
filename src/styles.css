@@ -12,12 +12,12 @@
   --border-strong: #39424c;
   --text: #e8edf2;
   --text-secondary: #b5bec8;
-  --muted: #8995a3;
-  --faint: #5f6b78;
-  --accent: #55c9b4;
-  --accent-strong: #36ad99;
-  --accent-soft: rgba(85, 201, 180, 0.12);
-  --accent-border: rgba(85, 201, 180, 0.34);
+  --muted: #98a3b0;
+  --faint: #788593;
+  --accent: #a78bfa;
+  --accent-strong: #8b5cf6;
+  --accent-soft: rgba(167, 139, 250, 0.12);
+  --accent-border: rgba(167, 139, 250, 0.34);
   --blue: #7aa7ff;
   --blue-soft: rgba(122, 167, 255, 0.12);
   --warning: #e0ad5b;
@@ -29,9 +29,9 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
   --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.32);
   --shadow-lg: 0 24px 70px rgba(0, 0, 0, 0.44);
-  --radius-sm: 5px;
-  --radius: 7px;
-  --radius-lg: 10px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -56,12 +56,12 @@
   --border-strong: #c4cdd5;
   --text: #17212b;
   --text-secondary: #465461;
-  --muted: #687684;
-  --faint: #8b97a2;
-  --accent: #138b78;
-  --accent-strong: #0c7565;
-  --accent-soft: rgba(19, 139, 120, 0.1);
-  --accent-border: rgba(19, 139, 120, 0.3);
+  --muted: #647281;
+  --faint: #6b7885;
+  --accent: #6d28d9;
+  --accent-strong: #5b21b6;
+  --accent-soft: rgba(109, 40, 217, 0.1);
+  --accent-border: rgba(109, 40, 217, 0.3);
   --blue: #356fd1;
   --blue-soft: rgba(53, 111, 209, 0.1);
   --warning: #a96812;
@@ -846,7 +846,7 @@ svg {
 
 .button--primary:hover:not(:disabled) {
   border-color: var(--accent);
-  background: #6ad5c1;
+  background: #b8a3ff;
   color: #07120f;
 }
 
@@ -2092,8 +2092,36 @@ svg {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  min-height: 210px;
+  min-height: 150px;
   background: var(--surface);
+}
+
+.workbench-splitter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 7px;
+  flex: 0 0 7px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-raised);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.workbench-splitter::after {
+  content: "";
+  width: 34px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background 120ms ease, width 120ms ease;
+}
+
+.workbench-splitter:hover::after,
+.workbench-splitter:focus-visible::after {
+  width: 46px;
+  background: var(--accent);
 }
 
 .results-panel__header {
@@ -3733,6 +3761,14 @@ svg {
   white-space: nowrap;
 }
 
+.table-query-id {
+  display: block;
+  margin-top: 4px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 8px;
+}
+
 /* Dashboards */
 .dashboard-identity {
   display: flex;
@@ -3751,6 +3787,17 @@ svg {
   border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.dashboard-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dashboard-title-row select {
+  min-width: 0;
 }
 
 .dashboard-identity > div {
@@ -4583,7 +4630,7 @@ svg {
   background: #2a3037;
 }
 
-.theme-preview i:first-child { width: 38%; background: #55c9b4; }
+.theme-preview i:first-child { width: 38%; background: #a78bfa; }
 .theme-preview i:nth-child(2) { width: 72%; }
 .theme-preview i:nth-child(3) { width: 55%; }
 
@@ -4593,7 +4640,7 @@ svg {
 }
 
 .theme-preview--light i { background: #dce2e7; }
-.theme-preview--light i:first-child { background: #138b78; }
+.theme-preview--light i:first-child { background: #6d28d9; }
 
 .theme-preview--system {
   background: linear-gradient(90deg, #15181c 50%, #ffffff 50%);
@@ -5407,9 +5454,9 @@ svg {
   margin-bottom: 17px;
   border: 1px solid var(--accent-border);
   border-radius: 16px;
-  background: radial-gradient(circle at 30% 20%, rgba(85, 201, 180, 0.24), transparent 70%), var(--accent-soft);
+  background: radial-gradient(circle at 30% 20%, rgba(167, 139, 250, 0.24), transparent 70%), var(--accent-soft);
   color: var(--accent);
-  box-shadow: 0 12px 34px rgba(38, 128, 111, 0.14);
+  box-shadow: 0 12px 34px rgba(109, 40, 217, 0.14);
 }
 
 .agent-home__mark::after {
@@ -6485,6 +6532,553 @@ svg {
 
 .agent-context-backdrop {
   display: none;
+}
+
+/* Craft system: brand alignment and data readability */
+.button {
+  height: 33px;
+  font-size: 12px;
+  transition-duration: 120ms;
+}
+
+.button--sm {
+  height: 28px;
+  font-size: 11px;
+}
+
+.badge {
+  min-height: 21px;
+  padding-inline: 8px;
+  font-size: 10px;
+}
+
+.eyebrow {
+  font-size: 9px;
+}
+
+.field__label {
+  font-size: 11px;
+}
+
+.field__hint,
+.field__error {
+  font-size: 10px;
+}
+
+.page-header h1 {
+  font-size: 24px;
+}
+
+.page-header p {
+  font-size: 12px;
+}
+
+.statusbar {
+  font-size: 10px;
+}
+
+.command-trigger {
+  font-size: 11px;
+}
+
+.nav-list__label,
+.sidebar__section-title {
+  font-size: 9px;
+}
+
+.local-card strong,
+.profile-row strong {
+  font-size: 11px;
+}
+
+.local-card small,
+.profile-row small {
+  font-size: 10px;
+}
+
+.modal__header h2 {
+  font-size: 17px;
+}
+
+.modal__header p,
+.confirm-copy {
+  font-size: 11px;
+}
+
+.modal__footer-note {
+  font-size: 10px;
+}
+
+.toast__content strong {
+  font-size: 12px;
+}
+
+.toast__content span {
+  font-size: 11px;
+}
+
+.empty-state h3 {
+  font-size: 15px;
+}
+
+.empty-state p {
+  font-size: 12px;
+}
+
+.explorer__header h2,
+.inspector__header h2 {
+  font-size: 13px;
+}
+
+.explorer__search input,
+.explorer__context {
+  font-size: 10px;
+}
+
+.tree-row strong,
+.tree-row span {
+  font-size: 11px;
+}
+
+.tree-row__name {
+  font-size: 10px;
+}
+
+.tree-row small,
+.table-columns__footer {
+  font-size: 9px;
+}
+
+.table-column {
+  font-size: 9px;
+}
+
+.table-column small {
+  font-size: 8px;
+}
+
+.query-tab__select {
+  font-size: 11px;
+}
+
+.context-bar label > span {
+  font-size: 9px;
+}
+
+.context-bar select {
+  height: 27px;
+  min-height: 27px;
+  font-size: 11px;
+}
+
+.editor-toolbar__file strong,
+.demo-menu summary {
+  font-size: 11px;
+}
+
+.sql-editor .cm-theme,
+.sql-editor .cm-editor {
+  font-size: 12px;
+}
+
+.sql-editor__status,
+.editor-footer__meta {
+  font-size: 9px;
+}
+
+.results-tabs button {
+  gap: 6px;
+  font-size: 11px;
+}
+
+.result-toolbar .button,
+.inline-search input {
+  font-size: 10px;
+}
+
+.result-table {
+  font-size: 11px;
+}
+
+.result-table th {
+  height: 39px;
+}
+
+.result-table th button span {
+  font-size: 11px;
+}
+
+.result-table th button small {
+  font-size: 8px;
+}
+
+.result-table td {
+  height: 30px;
+}
+
+.result-pagination,
+.query-progress__id {
+  font-size: 9px;
+}
+
+.query-progress > p,
+.issue-state > p {
+  font-size: 11px;
+}
+
+.query-progress__steps small {
+  font-size: 9px;
+}
+
+.profile-metrics span,
+.profile-metrics small,
+.profile-stage,
+.profile-footer {
+  font-size: 9px;
+}
+
+.profile-metrics strong {
+  font-size: 17px;
+}
+
+.message-event {
+  font-size: 10px;
+}
+
+.message-event time {
+  font-size: 9px;
+}
+
+.inspector-section__title h3,
+.metric-list,
+.state-timeline li {
+  font-size: 10px;
+}
+
+.query-id code,
+.owner-card > p,
+.inspector-caption {
+  font-size: 9px;
+}
+
+.keychain-ref {
+  font-size: 8px;
+}
+
+.summary-card span:not(.summary-card__icon) {
+  font-size: 10px;
+}
+
+.summary-card small,
+.segmented-tabs button span,
+.filter-chips button {
+  font-size: 9px;
+}
+
+.segmented-tabs button {
+  font-size: 11px;
+}
+
+.saved-item__content > strong {
+  font-size: 12px;
+}
+
+.saved-item__content > code,
+.table-sql {
+  font-size: 10px;
+}
+
+.saved-item__meta {
+  font-size: 9px;
+}
+
+.data-table {
+  font-size: 11px;
+}
+
+.data-table th {
+  font-size: 9px;
+}
+
+.dashboard-identity select {
+  font-size: 14px;
+}
+
+.dashboard-identity p,
+.dashboard-meta {
+  font-size: 10px;
+}
+
+.dashboard-widget__header h3 {
+  font-size: 11px;
+}
+
+.dashboard-widget__footer,
+.chart-labels,
+.bar-item small,
+.widget-table th {
+  font-size: 9px;
+}
+
+.metric-widget > strong {
+  font-size: 30px;
+}
+
+.metric-widget > div > span:last-child,
+.bar-item,
+.widget-table {
+  font-size: 10px;
+}
+
+.agent-conversations__header strong {
+  font-size: 13px;
+}
+
+.agent-conversations__header small,
+.agent-conversation-search input,
+.agent-conversation-item__content small,
+.agent-privacy-note small {
+  font-size: 9px;
+}
+
+.agent-conversation-item__content strong {
+  font-size: 11px;
+}
+
+.agent-conversation-item__content time,
+.agent-conversations__label {
+  font-size: 9px;
+}
+
+.agent-privacy-note strong {
+  font-size: 10px;
+}
+
+.agent-workspace-header h1 {
+  font-size: 16px;
+}
+
+.agent-workspace-header__identity > div > span {
+  font-size: 9px;
+}
+
+.agent-home__hero p,
+.agent-user-message > div,
+.agent-text {
+  font-size: 12px;
+}
+
+.agent-suggestions strong {
+  font-size: 11px;
+}
+
+.agent-suggestions p,
+.agent-suggestions small,
+.agent-capabilities {
+  font-size: 9px;
+}
+
+.agent-composer textarea {
+  font-size: 13px;
+}
+
+.agent-composer--large textarea {
+  font-size: 14px;
+}
+
+.agent-composer__context button,
+.agent-composer__context small,
+.agent-composer__policy,
+.agent-composer__actions > span {
+  font-size: 9px;
+}
+
+.agent-assistant-message > header strong {
+  font-size: 11px;
+}
+
+.agent-assistant-message > header small,
+.agent-assistant-message > header time {
+  font-size: 9px;
+}
+
+.agent-tools summary,
+.agent-tool small {
+  font-size: 10px;
+}
+
+.agent-tools summary small,
+.agent-tool time,
+.agent-thinking small {
+  font-size: 9px;
+}
+
+.agent-tool strong {
+  font-size: 9px;
+}
+
+.agent-sql-card strong {
+  font-size: 10px;
+}
+
+.agent-sql-card pre {
+  font-size: 11px;
+}
+
+.agent-sql-card > footer,
+.agent-metric small,
+.agent-citations small {
+  font-size: 9px;
+}
+
+.agent-metric > span {
+  font-size: 9px;
+}
+
+.agent-metric > strong {
+  font-size: 22px;
+}
+
+.agent-chart-card h4 {
+  font-size: 12px;
+}
+
+.agent-bar-item,
+.agent-bar-item small {
+  font-size: 9px;
+}
+
+.agent-insight strong {
+  font-size: 11px;
+}
+
+.agent-insight p,
+.agent-error {
+  font-size: 10px;
+}
+
+.agent-citations strong {
+  font-size: 9px;
+}
+
+.agent-followups > span,
+.agent-followups button,
+.agent-cancelled-note {
+  font-size: 9px;
+}
+
+.context-tables__header,
+.context-tables__header button,
+.context-table strong,
+.context-toggle-row strong,
+.agent-runtime-card strong {
+  font-size: 10px;
+}
+
+.context-table small,
+.context-toggle-row small,
+.agent-runtime-card small,
+.agent-runtime-card p,
+.agent-runtime-card > div:last-child {
+  font-size: 9px;
+}
+
+.settings-card__header h2 {
+  font-size: 14px;
+}
+
+.policy-label strong,
+.access-mode strong,
+.setting-row strong,
+.storage-card strong,
+.keychain-card strong,
+.about-brand strong {
+  font-size: 11px;
+}
+
+.policy-label span,
+.access-mode span,
+.setting-row span,
+.storage-card span:not(.storage-card__icon),
+.keychain-card small,
+.settings-note,
+.about-limitations p,
+.danger-card p {
+  font-size: 10px;
+}
+
+.tag-input input,
+.context-toggle-row small {
+  font-size: 10px;
+}
+
+.agent-jump-latest {
+  position: sticky;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  height: 29px;
+  margin: 0 16px 14px auto;
+  padding: 0 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--accent);
+  box-shadow: var(--shadow-md);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.nav-item__ai {
+  font-size: 9px;
+}
+
+.agent-conversations__label small,
+.audit-filters button {
+  font-size: 9px;
+}
+
+.command-trigger kbd,
+.sql-editor__status kbd,
+.command-palette__footer kbd,
+.command-item kbd,
+.shortcut-list kbd {
+  font-size: 9px;
+}
+
+.explorer__footer,
+.demo-menu__popover small,
+.keychain-ref,
+.result-table th button small,
+.table-column small,
+.table-query-id,
+.dashboard-footer,
+.connection-card__details,
+.connection-test__header > span,
+.test-step small,
+.connection-test__success,
+.format-option small,
+.export-scope span,
+.agent-conversation-item__content time,
+.agent-user-message time,
+.agent-sql-card__icon,
+.agent-attached-result code,
+.agent-attached-result > div:last-child,
+.tag-input__tag,
+.policy-check small,
+.mcp-endpoint code,
+.mcp-token > div,
+.mcp-capabilities span,
+.audit-entry time,
+.audit-entry p,
+.egress-warning p,
+.theme-option small,
+.shortcut-list,
+.about-brand span:not(.brand__mark) {
+  font-size: 9px;
 }
 
 /* Responsive desktop behavior */

@@ -155,7 +155,6 @@ export function AppShell() {
           <div className="workspace-switcher">
             <span className="workspace-switcher__icon"><ShieldCheck size={16} aria-hidden="true" /></span>
             <span className="workspace-switcher__text"><strong>Local workspace</strong><small>No cloud account</small></span>
-            <ChevronDown size={14} aria-hidden="true" />
           </div>
         </div>
 
@@ -227,7 +226,7 @@ export function AppShell() {
               title: 'Interface demo',
               message: 'Queries, profiles, exports, and connection tests use local mock data. No Pangrova cluster is contacted.',
             })} />
-            <IconButton icon={Bell} label="Notifications" size="sm" onClick={() => notify({ type: 'info', title: 'No new notifications', message: 'Query and policy events appear here.' })} />
+            <IconButton icon={Bell} label="Open recent activity" size="sm" onClick={() => setPage('saved')} />
           </div>
         </header>
 

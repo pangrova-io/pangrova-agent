@@ -6,6 +6,7 @@ import {
   Hash,
   LineChart,
   LoaderCircle,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -89,8 +90,13 @@ export function DashboardsPage() {
   const [type, setType] = useState<WidgetType>('metric');
   const [query, setQuery] = useState('SELECT * FROM iceberg.analytics.daily_metrics LIMIT 100;');
   const [size, setSize] = useState<WidgetSize>('medium');
+  const [refreshing, setRefreshing] = useState(false);
+  const [renameId, setRenameId] = useState<string>();
+  const [renameValue, setRenameValue] = useState('');
+  const [deleteWidgetId, setDeleteWidgetId] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
   const dashboard = dashboards.find((item) => item.id === selectedId) ?? dashboards[0];
+  const deleteWidgetTarget = dashboard?.widgets.find((widget) => widget.id === deleteWidgetId);
 
   const updateDashboard = (id: string, update: (current: Dashboard) => Dashboard) => {
     setDashboards((current) => current.map((item) => item.id === id ? update(item) : item));
@@ -112,7 +118,8 @@ export function DashboardsPage() {
   };
 
   const refreshAll = () => {
-    if (!dashboard) return;
+    if (!dashboard || refreshing) return;
+    setRefreshing(true);
     updateDashboard(dashboard.id, (current) => ({
       ...current,
       widgets: current.widgets.map((widget) => ({ ...widget, status: 'loading', error: undefined })),
@@ -123,6 +130,7 @@ export function DashboardsPage() {
         updatedAt: new Date().toISOString(),
         widgets: current.widgets.map((widget) => ({ ...widget, status: 'ready', updatedAt: new Date().toISOString() })),
       }));
+      setRefreshing(false);
       notify({ type: 'success', title: 'Dashboard refreshed', message: 'Each widget kept its own retained result owner.' });
     }, 950);
   };
@@ -156,6 +164,20 @@ export function DashboardsPage() {
     };
     setDashboards((current) => [...current, created]);
     setSelectedId(created.id);
+    setRenameId(created.id);
+    setRenameValue(created.name);
+  };
+
+  const confirmRename = () => {
+    if (!renameId || !renameValue.trim()) return;
+    setDashboards((current) => current.map((item) => item.id === renameId ? { ...item, name: renameValue.trim(), updatedAt: new Date().toISOString() } : item));
+    setRenameId(undefined);
+  };
+
+  const confirmDeleteWidget = () => {
+    if (!dashboard || !deleteWidgetId) return;
+    updateDashboard(dashboard.id, (current) => ({ ...current, widgets: current.widgets.filter((widget) => widget.id !== deleteWidgetId), updatedAt: new Date().toISOString() }));
+    setDeleteWidgetId(undefined);
   };
 
   const exportDashboard = () => {
@@ -208,9 +230,12 @@ export function DashboardsPage() {
           <div className="dashboard-identity">
             <span className="dashboard-identity__icon"><BarChart3 size={20} /></span>
             <div>
-              <select value={dashboard.id} onChange={(event) => setSelectedId(event.target.value)} aria-label="Select dashboard">
-                {dashboards.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
+              <div className="dashboard-title-row">
+                <select value={dashboard.id} onChange={(event) => setSelectedId(event.target.value)} aria-label="Select dashboard">
+                  {dashboards.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+                <IconButton icon={Pencil} label="Rename dashboard" size="sm" onClick={() => { setRenameId(dashboard.id); setRenameValue(dashboard.name); }} />
+              </div>
               <p>{dashboard.description}</p>
             </div>
           </div>
@@ -218,7 +243,7 @@ export function DashboardsPage() {
             <Badge tone="neutral"><Database size={12} />{connection?.name ?? 'No connection'}</Badge>
             <Badge tone="success"><ShieldCheck size={12} />Read-only</Badge>
             <Button size="sm" icon={Plus} onClick={createDashboard}>New</Button>
-            <Button size="sm" icon={RefreshCw} onClick={refreshAll}>Refresh all</Button>
+            <Button size="sm" icon={RefreshCw} loading={refreshing} onClick={refreshAll}>Refresh all</Button>
           </div>
         </div>
 
@@ -238,7 +263,7 @@ export function DashboardsPage() {
                     <div><Icon size={14} /><h3>{widget.title}</h3></div>
                     <div>
                       <IconButton icon={RefreshCw} label={`Refresh ${widget.title}`} size="sm" loading={widget.status === 'loading'} onClick={() => refreshWidget(widget.id)} />
-                      <IconButton icon={Trash2} label={`Remove ${widget.title}`} size="sm" onClick={() => updateDashboard(dashboard.id, (current) => ({ ...current, widgets: current.widgets.filter((item) => item.id !== widget.id), updatedAt: new Date().toISOString() }))} />
+                      <IconButton icon={Trash2} label={`Remove ${widget.title}`} size="sm" onClick={() => setDeleteWidgetId(widget.id)} />
                     </div>
                   </header>
                   <div className="dashboard-widget__body"><WidgetContent widget={widget} /></div>
@@ -253,6 +278,9 @@ export function DashboardsPage() {
 
         <div className="dashboard-footer"><ShieldCheck size={14} /><span>Widget failure is isolated. Exported JSON contains stable IDs, layout, and SQL—never runtime data, timestamps, or secrets.</span></div>
       </section>
+
+      <Modal open={Boolean(renameId)} onClose={() => setRenameId(undefined)} title="Rename dashboard" description="Use a stable, descriptive name for Git-friendly exports." size="sm" footer={(<><Button onClick={() => setRenameId(undefined)}>Cancel</Button><Button variant="primary" icon={Pencil} disabled={!renameValue.trim()} onClick={confirmRename}>Save name</Button></>)}><Field label="Dashboard name"><input className="input" value={renameValue} onChange={(event) => setRenameValue(event.target.value)} autoFocus /></Field></Modal>
+      <Modal open={Boolean(deleteWidgetId)} onClose={() => setDeleteWidgetId(undefined)} title="Remove widget?" description="The widget definition will be removed from this dashboard." size="sm" footer={(<><Button onClick={() => setDeleteWidgetId(undefined)}>Cancel</Button><Button variant="danger" icon={Trash2} onClick={confirmDeleteWidget}>Remove widget</Button></>)}><p className="confirm-copy"><strong>{deleteWidgetTarget?.title}</strong> will be removed. The underlying saved SQL is not affected.</p></Modal>
 
       <Modal
         open={addOpen}

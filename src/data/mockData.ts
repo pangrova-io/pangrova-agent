@@ -111,7 +111,7 @@ export const initialConnections: Connection[] = [
     keychainRef: 'keychain://pangrova/local-bearer',
     status: 'connected',
     latencyMs: 18,
-    color: '#55c9b4',
+    color: '#a78bfa',
   },
   {
     id: 'conn-warehouse',

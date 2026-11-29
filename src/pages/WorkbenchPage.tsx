@@ -12,7 +12,7 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useMediaQuery } from '../hooks/usePersistentState';
 import { demoCatalogs } from '../data/mockData';
@@ -48,9 +48,25 @@ export function WorkbenchPage() {
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth > 1250);
   const [saveOpen, setSaveOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
+  const editorMax = Math.min(380, Math.max(270, viewportHeight - 490));
+  const defaultEditorHeight = Math.min(340, editorMax, Math.max(270, Math.round(viewportHeight * 0.36)));
+  const [editorHeight, setEditorHeight] = useState(defaultEditorHeight);
+  const resizeRef = useRef<{ startY: number; startHeight: number } | undefined>(undefined);
   const narrowInspector = useMediaQuery('(max-width: 1250px)');
 
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    setEditorHeight((value) => Math.max(270, Math.min(value, editorMax)));
+  }, [editorMax]);
+
   const running = activeTab ? isQueryActive(activeTab.state) : false;
+  const clampEditorHeight = (value: number) => Math.max(270, Math.min(editorMax, value));
   const connection = connections.find((item) => item.id === activeTab?.connectionId);
   const catalog = demoCatalogs.find((item) => item.name === activeTab?.catalog) ?? demoCatalogs[0];
   const schemas = catalog?.schemas ?? [];
@@ -144,7 +160,7 @@ export function WorkbenchPage() {
             <div className="workbench-warning"><LockKeyhole size={14} /><span>This connection is offline. The query will not be submitted.</span></div>
           ) : null}
 
-          <section className="editor-card" aria-label="SQL query editor">
+          <section className="editor-card" aria-label="SQL query editor" style={{ height: `${editorHeight}px` }}>
             <div className="context-bar">
               <label><span>Connection</span><select value={activeTab.connectionId} onChange={(event) => changeConnection(event.target.value)} disabled={running}>{connections.map((item) => <option key={item.id} value={item.id}>{item.name}{item.status !== 'connected' ? ' (offline)' : ''}</option>)}</select></label>
               <label><span>Catalog</span><select value={activeTab.catalog} onChange={(event) => changeCatalog(event.target.value)} disabled={running}>{demoCatalogs.map((item) => <option key={item.name}>{item.name}</option>)}</select></label>
@@ -170,7 +186,7 @@ export function WorkbenchPage() {
               </details>
             </div>
 
-            <SqlEditor value={activeTab.sql} onChange={(sql) => updateTab(activeTab.id, { sql })} onRun={() => runQuery(activeTab.id)} />
+            <SqlEditor value={activeTab.sql} onChange={(sql) => updateTab(activeTab.id, { sql })} onRun={() => runQuery(activeTab.id)} height={editorHeight - 153} />
 
             <div className="editor-footer">
               <div className="editor-footer__meta">
@@ -184,6 +200,38 @@ export function WorkbenchPage() {
               </div>
             </div>
           </section>
+
+          <div
+            className="workbench-splitter"
+            role="separator"
+            aria-label="Resize SQL editor"
+            aria-orientation="horizontal"
+            aria-valuemin={270}
+            aria-valuemax={editorMax}
+            aria-valuenow={editorHeight}
+            title="Drag to resize · Double-click to reset"
+            tabIndex={0}
+            onDoubleClick={() => setEditorHeight(defaultEditorHeight)}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              resizeRef.current = { startY: event.clientY, startHeight: editorHeight };
+            }}
+            onPointerMove={(event) => {
+              if (!resizeRef.current) return;
+              setEditorHeight(clampEditorHeight(resizeRef.current.startHeight + event.clientY - resizeRef.current.startY));
+            }}
+            onPointerUp={(event) => {
+              resizeRef.current = undefined;
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+            }}
+            onPointerCancel={() => { resizeRef.current = undefined; }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowUp') { event.preventDefault(); setEditorHeight((value) => clampEditorHeight(value - 20)); }
+              if (event.key === 'ArrowDown') { event.preventDefault(); setEditorHeight((value) => clampEditorHeight(value + 20)); }
+              if (event.key === 'Home') { event.preventDefault(); setEditorHeight(270); }
+              if (event.key === 'End') { event.preventDefault(); setEditorHeight(editorMax); }
+            }}
+          />
 
           <ResultsPanel tab={activeTab} onExport={() => setExportOpen(true)} onRun={() => runQuery(activeTab.id)} onRecover={() => recoverQuery(activeTab.id)} />
         </div>

@@ -1,4 +1,5 @@
 import {
+  ArrowDown,
   ArrowUpRight,
   BarChart3,
   Check,
@@ -104,6 +105,7 @@ export function DataAgentPage() {
     setDashboards,
     openQuery,
     notify,
+    settings,
   } = useApp();
   const [activeId, setActiveId] = useState<string | undefined>(() => dataAgentConversations[0]?.id);
   const [input, setInput] = useState('');
@@ -129,6 +131,8 @@ export function DataAgentPage() {
   const [deleteId, setDeleteId] = useState<string>();
   const handledLaunch = useRef<string | undefined>(undefined);
   const streamRef = useRef<HTMLDivElement>(null);
+  const autoScrollRef = useRef(true);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const narrowContext = useMediaQuery('(max-width: 1250px)');
   const runtime = useDataAgentRuntime({
     conversations: dataAgentConversations,
@@ -175,9 +179,37 @@ export function DataAgentPage() {
   }, [clearDataAgentLaunch, createConversation, dataAgentLaunch, draftContext, runtime.run]);
 
   useEffect(() => {
+    autoScrollRef.current = true;
+    setShowJumpToLatest(false);
+  }, [activeConversation?.id]);
+
+  useEffect(() => {
     const element = streamRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (!element) return;
+    if (autoScrollRef.current) {
+      element.scrollTop = element.scrollHeight;
+      setShowJumpToLatest(false);
+    } else {
+      setShowJumpToLatest(true);
+    }
   }, [activeConversation?.messages]);
+
+  const handleStreamScroll = () => {
+    const element = streamRef.current;
+    if (!element) return;
+    const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    const nearBottom = distanceFromBottom < 72;
+    autoScrollRef.current = nearBottom;
+    setShowJumpToLatest(!nearBottom);
+  };
+
+  const jumpToLatest = () => {
+    const element = streamRef.current;
+    if (!element) return;
+    autoScrollRef.current = true;
+    setShowJumpToLatest(false);
+    element.scrollTo({ top: element.scrollHeight, behavior: settings.reduceMotion ? 'auto' : 'smooth' });
+  };
 
   const updateContext = (patch: Partial<DataAgentContext>) => {
     if (activeConversation) {
@@ -196,6 +228,11 @@ export function DataAgentPage() {
   const newAnalysis = () => {
     if (running) {
       notify({ type: 'warning', title: 'Analysis is still running', message: 'Stop the current run before starting another one.' });
+      return;
+    }
+    if (activeConversation && activeConversation.messages.length === 0) {
+      setInput('');
+      setConversationsOpen(false);
       return;
     }
     createConversation(activeContext);
@@ -325,7 +362,7 @@ export function DataAgentPage() {
 
         {running && runtime.runningConversationId !== activeId ? <div className="agent-run-banner"><LoaderCircle className="spin" size={13} />An analysis is running in another conversation.<button type="button" onClick={runtime.stop}>Stop it</button></div> : null}
 
-        <div ref={streamRef} className="agent-message-stream">
+        <div ref={streamRef} className="agent-message-stream" onScroll={handleStreamScroll}>
           {!activeConversation || activeConversation.messages.length === 0 ? (
             <div className="agent-home">
               <div className="agent-home__hero">
@@ -360,6 +397,7 @@ export function DataAgentPage() {
               {lastAssistant && activeConversation.messages[activeConversation.messages.length - 1]?.id === lastAssistant.id ? <div className="agent-followups"><span>Continue with</span>{['Explain the SQL', 'Find anomalies', 'Suggest a dashboard'].map((prompt) => <button key={prompt} type="button" onClick={() => sendPrompt(prompt)}>{prompt}<ArrowUpRight size={12} /></button>)}</div> : null}
             </div>
           )}
+          {showJumpToLatest ? <button type="button" className="agent-jump-latest" onClick={jumpToLatest}><ArrowDown size={13} />Jump to latest</button> : null}
         </div>
 
         {activeConversation && activeConversation.messages.length > 0 ? <div className="agent-composer-dock"><AgentComposer value={input} onChange={setInput} onSend={() => sendPrompt()} onStop={runtime.stop} running={running} context={activeContext} onOpenContext={() => setContextOpen(true)} /></div> : null}

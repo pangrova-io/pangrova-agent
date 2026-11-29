@@ -50,7 +50,7 @@ export function AgentComposer({
       />
       <div className="agent-composer__toolbar">
         <div className="agent-composer__context">
-          <button type="button" onClick={onOpenContext} title="Edit analysis context"><Database size={13} /><span>{context.catalog}.{context.schema}</span><small>{context.tableNames.length || 'all'} tables</small></button>
+          <button type="button" onClick={onOpenContext} title="Edit analysis context"><Database size={13} /><span>{context.catalog}.{context.schema}</span><small>{context.tableNames.length || 'auto'} tables</small></button>
           <span className="agent-composer__policy">Read-only</span>
         </div>
         <div className="agent-composer__actions">

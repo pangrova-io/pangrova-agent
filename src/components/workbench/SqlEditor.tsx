@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useMediaQuery } from '../../hooks/usePersistentState';
 
-export function SqlEditor({ value, onChange, onRun }: { value: string; onChange: (value: string) => void; onRun: () => void }) {
+export function SqlEditor({ value, onChange, onRun, height = 220 }: { value: string; onChange: (value: string) => void; onRun: () => void; height?: number }) {
   const { settings } = useApp();
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   const onRunRef = useRef(onRun);
@@ -23,7 +23,7 @@ export function SqlEditor({ value, onChange, onRun }: { value: string; onChange:
         onChange={onChange}
         extensions={extensions}
         theme={dark ? oneDark : undefined}
-        height="220px"
+        height={`${height}px`}
         placeholder="SELECT * FROM iceberg.analytics.events LIMIT 100;"
         aria-label="SQL editor"
         basicSetup={{

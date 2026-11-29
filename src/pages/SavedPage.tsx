@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { formatDuration, formatNumber, formatTime, queryStateLabel } from '../lib/utils';
+import { formatDate, formatDuration, formatNumber, formatTime, queryStateLabel } from '../lib/utils';
 import { Badge } from '../components/ui/Badge';
 import { Button, IconButton } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -73,7 +73,7 @@ export function SavedPage() {
             <button type="button" role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'is-active' : ''} onClick={() => setTab('history')}>History <span>{history.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'saved'} className={tab === 'saved' ? 'is-active' : ''} onClick={() => setTab('saved')}>Saved queries <span>{savedQueries.length}</span></button>
           </div>
-          <label className="inline-search inline-search--large"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === 'saved' ? 'Search name or SQL' : 'Search history SQL'} aria-label="Search library" /></label>
+          <label className="inline-search inline-search--large"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === 'saved' ? 'Search name or SQL' : 'Search history SQL'} aria-label={tab === 'saved' ? 'Search saved queries' : 'Search query history'} /></label>
         </div>
 
         {tab === 'saved' ? (
@@ -96,7 +96,7 @@ export function SavedPage() {
                           <span className="saved-item__meta">
                             <span>{connection?.name ?? 'Missing connection'}</span>
                             <span>{item.catalog}.{item.schema}</span>
-                            <span>Updated {formatTime(item.updatedAt)}</span>
+                            <span>Updated {formatDate(item.updatedAt)} · {formatTime(item.updatedAt)}</span>
                           </span>
                         </span>
                       </button>
@@ -118,20 +118,20 @@ export function SavedPage() {
           filteredHistory.length ? (
             <div className="history-table-wrap">
               <table className="data-table history-table">
-                <thead><tr><th>Started</th><th>SQL</th><th>Connection</th><th>State</th><th>Duration</th><th>Rows</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>Started</th><th>SQL</th><th>Connection</th><th>State</th><th>Duration</th><th>Rows</th><th aria-label="Actions"></th></tr></thead>
                 <tbody>
                   {filteredHistory.map((item) => {
                     const connection = connections.find((connectionItem) => connectionItem.id === item.connectionId);
                     const tone = item.state === 'finished' ? 'success' : item.state === 'cancelled' ? 'neutral' : item.state === 'outcome-unknown' ? 'warning' : 'danger';
                     return (
                       <tr key={item.id}>
-                        <td><time>{formatTime(item.startedAt)}</time></td>
-                        <td><code className="table-sql">{item.sql}</code></td>
+                        <td><time title={formatDate(item.startedAt)}>{formatDate(item.startedAt)} · {formatTime(item.startedAt)}</time></td>
+                        <td><code className="table-sql" title={item.sql}>{item.sql}</code>{item.queryId ? <small className="table-query-id">{item.queryId}</small> : null}</td>
                         <td>{connection?.name ?? 'Missing'}</td>
                         <td><Badge tone={tone} dot>{queryStateLabel(item.state)}</Badge></td>
                         <td>{formatDuration(item.durationMs)}</td>
                         <td>{formatNumber(item.rowsRead)}</td>
-                        <td><IconButton icon={Play} label="Open history query" size="sm" onClick={() => openQuery(item.sql, { title: 'History query', connectionId: item.connectionId })} /></td>
+                        <td><IconButton icon={Play} label={`Open history query ${item.queryId ?? item.id}`} size="sm" onClick={() => openQuery(item.sql, { title: 'History query', connectionId: item.connectionId })} /></td>
                       </tr>
                     );
                   })}
