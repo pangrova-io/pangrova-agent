@@ -107,6 +107,28 @@ function pageFromLocation(): PageId {
   return pages.includes(hash as PageId) ? hash as PageId : 'workbench';
 }
 
+function deserializeDashboards(value: unknown): Dashboard[] {
+  if (!Array.isArray(value)) return initialDashboards;
+  const dashboards = value as Dashboard[];
+  // Earlier imports could append several editable dashboards with the same ID.
+  const reserved = new Set(dashboards.map((dashboard) => dashboard.id));
+  const nextCopyNumber = new Map<string, number>();
+  return dashboards.map((dashboard) => {
+    let number = nextCopyNumber.get(dashboard.id);
+    if (number === undefined) {
+      nextCopyNumber.set(dashboard.id, 2);
+      return dashboard;
+    }
+    let id: string;
+    do {
+      id = `${dashboard.id}-copy-${number++}`;
+    } while (reserved.has(id));
+    reserved.add(id);
+    nextCopyNumber.set(dashboard.id, number);
+    return { ...dashboard, id };
+  });
+}
+
 function serializeTabs(tabs: QueryTab[]): unknown {
   return tabs.map((tab) => {
     const interrupted = isQueryActive(tab.state);
@@ -172,7 +194,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = usePersistentState<AppSettings>('pangrova.settings.v1', initialSettings);
   const [connections, setConnections] = usePersistentState<Connection[]>('pangrova.connections.v1', initialConnections);
   const [savedQueries, setSavedQueries] = usePersistentState<SavedQuery[]>('pangrova.saved.v1', initialSavedQueries);
-  const [dashboards, setDashboards] = usePersistentState<Dashboard[]>('pangrova.dashboards.v1', initialDashboards);
+  const [dashboards, setDashboards] = usePersistentState<Dashboard[]>('pangrova.dashboards.v1', initialDashboards, {
+    deserialize: deserializeDashboards,
+  });
   const [dataAgentConversations, setDataAgentConversations] = usePersistentState<DataAgentConversation[]>('pangrova.data-agent-conversations.v1', [], {
     serialize: storedDataAgentConversations,
     deserialize: (stored) => Array.isArray(stored) ? storedDataAgentConversations(stored) : [],
