@@ -23,10 +23,13 @@ describe('Data Agent planning', () => {
     expect(plan.blocks.some((block) => block.type === 'citations')).toBe(true);
   });
 
-  it('honors a smaller analysis row budget', () => {
-    const plan = planDataAgentAnswer('Show revenue trend', context, { ...initialDataAgentPreferences, rowLimit: 100 });
-    expect(plan.sql).toContain('LIMIT 100');
-  });
+  it.each(['Show revenue trend', 'Find event anomalies', 'Analyze customer segments', 'Check order health'])(
+    'limits the generated SELECT for %s',
+    (prompt) => {
+      const plan = planDataAgentAnswer(prompt, context, { ...initialDataAgentPreferences, rowLimit: 100 });
+      expect(plan.sql).toMatch(/LIMIT 100;$/);
+    },
+  );
 
   it('uses the metrics table for a generic business question', () => {
     const plan = planDataAgentAnswer('Give me a business overview', context, initialDataAgentPreferences);
@@ -61,19 +64,29 @@ describe('Data Agent planning', () => {
 describe('Data Agent provider stream', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  async function collectEvents(prompt: string, inputContext: DataAgentContext) {
+  async function collectEvents(prompt: string, inputContext: DataAgentContext, rowLimit = initialDataAgentPreferences.rowLimit) {
     const provider = createLocalDataAgentProvider({ delayMs: 0 });
     const events: DataAgentRuntimeEvent[] = [];
     for await (const event of provider.stream({
       prompt,
       context: inputContext,
-      preferences: initialDataAgentPreferences,
+      preferences: { ...initialDataAgentPreferences, rowLimit },
       signal: new AbortController().signal,
     })) {
       events.push(event);
     }
     return events;
   }
+
+  it('caps metadata previews at the reader without changing SHOW syntax', async () => {
+    const events = await collectEvents('Show visible tables', context, 1);
+    expect(events).toContainEqual({ type: 'block', block: {
+      type: 'sql', label: 'Visible metadata', content: 'SHOW TABLES IN iceberg.analytics;',
+    } });
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'tool-complete', id: 'preview', detail: 'Previewed 1 retained row from the local runtime',
+    }));
+  });
 
   it('explains the attached Workbench summary without opening another preview', async () => {
     const preview = vi.spyOn(mockData, 'buildMockResult');

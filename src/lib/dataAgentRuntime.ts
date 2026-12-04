@@ -49,7 +49,7 @@ export function planDataAgentAnswer(
   const normalized = prompt.toLowerCase();
   const table = detectTable(prompt, context);
   const qualified = `${context.catalog}.${context.schema}.${table}`;
-  const limit = clampRowLimit(preferences.rowLimit);
+  const withRowLimit = (select: string) => `${select}\nLIMIT ${clampRowLimit(preferences.rowLimit)};`;
   const unsafe = /\b(delete\s+(?:all|from)|drop\s+table|truncate\s+table|update\s+\w+\s+set|insert\s+into|overwrite\s+table|grant\s+|revoke\s+)/i.test(prompt);
 
   if (unsafe) {
@@ -145,7 +145,7 @@ export function planDataAgentAnswer(
   }
 
   if (normalized.includes('anomal') || normalized.includes('unusual') || normalized.includes('spike')) {
-    const sql = `SELECT\n  event_time,\n  event_name,\n  country,\n  COUNT(*) AS event_count\nFROM ${qualified}\nGROUP BY event_time, event_name, country\nORDER BY event_count DESC\nLIMIT ${limit};`;
+    const sql = withRowLimit(`SELECT\n  event_time,\n  event_name,\n  country,\n  COUNT(*) AS event_count\nFROM ${qualified}\nGROUP BY event_time, event_name, country\nORDER BY event_count DESC`);
     const summary = 'The strongest demo signal is a 38% event spike on Nov 21, concentrated in Web traffic across the United States and Germany.';
     return {
       table,
@@ -172,7 +172,7 @@ export function planDataAgentAnswer(
   }
 
   if (normalized.includes('customer') || normalized.includes('segment')) {
-    const sql = `SELECT\n  segment,\n  country,\n  COUNT(*) AS customer_count,\n  SUM(lifetime_value) AS lifetime_value\nFROM ${qualified}\nGROUP BY segment, country\nORDER BY lifetime_value DESC\nLIMIT ${limit};`;
+    const sql = withRowLimit(`SELECT\n  segment,\n  country,\n  COUNT(*) AS customer_count,\n  SUM(lifetime_value) AS lifetime_value\nFROM ${qualified}\nGROUP BY segment, country\nORDER BY lifetime_value DESC`);
     const summary = 'Enterprise customers contribute 46% of lifetime value in the local sample, with the United States and Germany leading the segment.';
     return {
       table,
@@ -201,7 +201,7 @@ export function planDataAgentAnswer(
   }
 
   if (normalized.includes('order') || normalized.includes('checkout') || normalized.includes('fail')) {
-    const sql = `SELECT\n  status,\n  COUNT(*) AS order_count,\n  SUM(amount) AS total_amount\nFROM ${qualified}\nGROUP BY status\nORDER BY order_count DESC;`;
+    const sql = withRowLimit(`SELECT\n  status,\n  COUNT(*) AS order_count,\n  SUM(amount) AS total_amount\nFROM ${qualified}\nGROUP BY status\nORDER BY order_count DESC`);
     const summary = 'Completed orders represent 71% of the local sample. Failed orders are concentrated in EUR checkout attempts and deserve a connector-level review.';
     return {
       table,
@@ -229,7 +229,7 @@ export function planDataAgentAnswer(
 
   const revenueTable = 'daily_metrics';
   const revenueQualified = `${context.catalog}.${context.schema}.${revenueTable}`;
-  const sql = `SELECT\n  metric_date,\n  revenue,\n  orders,\n  conversion_rate\nFROM ${revenueQualified}\nORDER BY metric_date DESC\nLIMIT ${limit};`;
+  const sql = withRowLimit(`SELECT\n  metric_date,\n  revenue,\n  orders,\n  conversion_rate\nFROM ${revenueQualified}\nORDER BY metric_date DESC`);
   const summary = 'Revenue is trending upward with a 12.8% lift over the previous 30 days. Conversion softened by 0.3 points, so the gain is coming from order value rather than funnel efficiency.';
   const blocks: DataAgentBlock[] = [
     { type: 'text', content: summary },
@@ -319,8 +319,13 @@ export function createLocalDataAgentProvider(options: { delayMs?: number } = {})
           await wait(delayMs, input.signal);
           yield event;
         }
-        const preview = plan.sqlSource === 'generated' ? buildMockResult(plan.sql, 'demo_agent_preview') : undefined;
-        for (const event of tool('preview', 'query.preview', preview ? `Previewed ${preview.rowsRetained} retained rows from the local runtime` : 'Skipped query preview', 420)) {
+        const preview = plan.sqlSource === 'generated'
+          ? buildMockResult(plan.sql, 'demo_agent_preview', clampRowLimit(input.preferences.rowLimit))
+          : undefined;
+        const previewDetail = preview
+          ? `Previewed ${preview.rowsRetained} retained ${preview.rowsRetained === 1 ? 'row' : 'rows'} from the local runtime`
+          : 'Skipped query preview';
+        for (const event of tool('preview', 'query.preview', previewDetail, 420)) {
           await wait(delayMs, input.signal);
           yield event;
         }
