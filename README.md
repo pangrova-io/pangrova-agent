@@ -1,8 +1,8 @@
 # Pangrova Studio
 
-Pangrova Studio 是面向 Pangrova 的 SQL 工作台。本仓库当前可运行浏览器原型，提供 SQL 编辑、结果预览、查询历史、Dashboard 文件导入导出和本地 Data Agent。连接、查询回执、Profile 与分析结果均来自演示数据。生产客户端和桌面端的设计见 [DESIGN.md](DESIGN.md)。
+Pangrova Studio 是通用数据库客户端。Python 命令行入口可直连 PostgreSQL 和 MySQL，其他数据库可注册本地连接器。详见 [Connect 客户端与安装说明](clients/python/README.md)。本仓库当前可运行浏览器原型，提供 SQL 编辑、结果预览、查询历史、Dashboard 文件导入导出和本地 Data Agent。连接、查询回执、Profile 与分析结果均来自演示数据。生产客户端和桌面端的设计见 [DESIGN.md](DESIGN.md)。
 
-## 本地运行
+## 运行浏览器工作台
 
 使用 Node.js 24.15 或更高的 24.x 版本，在仓库根目录执行：
 
@@ -26,7 +26,8 @@ npm run build
 
 | 模块 | 当前可验证的功能 | 生产验收所需证据 |
 | --- | --- | --- |
-| Python / Rust SDK 与共享契约 | [协议与验收设计](DESIGN.md#11-跨语言客户端契约) | 固定匹配版本的服务端、Java DTO 或官方契约样本。以同一只读身份对照状态、错误、Arrow schema 与值，验证安装、恢复、取消和排空。 |
+| 通用 Connect | PostgreSQL、MySQL 驱动和本地命令行，支持带 TLS 的只读查询、逐行消费、有界 JSONL 预览和第三方驱动 | 验证各数据库发行版本与驱动组合。桌面连接入口需在原生宿主中另行验收。 |
+| Pangrova Python / Rust SDK 与共享契约 | [协议与验收设计](DESIGN.md#11-跨语言客户端契约) | 固定匹配版本的服务端、Java DTO 或官方契约样本。以同一只读身份对照状态、错误、Arrow schema 与值，验证安装、恢复、取消和排空。 |
 | 连接与元数据 | 浏览器演示连接、对象树与 SQL 编辑器 | 通过 Rust 客户端和 macOS Keychain 建立认证连接，以当前角色执行 SHOW 与 LIMIT 0。 |
 | 查询生命周期 | 本地模拟提交、进度、取消与重启提示 | 在 Standalone 和双 Worker 集群核对真实回执、幂等提交、取消后的 drain，以及重启恢复。 |
 | 结果、导出与 Profile | 表格与 JSON 预览、演示 Profile、保留行的 CSV/JSONL 下载 | 共用一次 Flight 读取；核对类型、百万行导出、Arrow IPC/Parquet、内存和磁盘上限、取消清理及真实 Profile。 |

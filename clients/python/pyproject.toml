@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pangrova-connect"
+version = "0.1.0"
+description = "Local read-only SQL client for Pangrova Studio"
+requires-python = ">=3.10"
+readme = "README.md"
+
+[project.optional-dependencies]
+postgresql = ["psycopg[binary]==3.3.9"]
+mysql = ["mysql-connector-python==26.10.0"]
+
+[project.scripts]
+pangrova-connect = "pangrova_connect.cli:main"
+
+[tool.setuptools]
+packages = ["pangrova_connect"]
