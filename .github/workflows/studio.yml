@@ -27,4 +27,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - name: Select Chromium for browser tests
+        shell: bash
+        run: |
+          browser="${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-$(command -v google-chrome || true)}"
+          if [[ -n "$browser" ]]; then
+            "$browser" --version
+            echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$browser" >> "$GITHUB_ENV"
+          else
+            npx --no-install playwright install --with-deps chromium --only-shell
+          fi
+      - name: Build Studio and run the Workbench browser test
+        run: npm run test:e2e
