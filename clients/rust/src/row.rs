@@ -7,11 +7,15 @@ use tokio_postgres::{Column, Row, types::Type};
 
 use super::ReadError;
 
+mod numeric;
+use numeric::Numeric;
+
 pub(super) enum Kind {
     Bool,
     I16,
     I32,
     I64,
+    Numeric,
     Text,
     Bytes,
 }
@@ -26,6 +30,7 @@ pub(super) fn column_kinds(columns: &[Column]) -> Result<Vec<Kind>, ReadError> {
                 Type::INT2 => Kind::I16,
                 Type::INT4 => Kind::I32,
                 Type::INT8 => Kind::I64,
+                Type::NUMERIC => Kind::Numeric,
                 Type::TEXT | Type::VARCHAR | Type::BPCHAR => Kind::Text,
                 Type::BYTEA => Kind::Bytes,
                 _ => {
@@ -101,6 +106,15 @@ pub(super) fn encode(
                     Cell::Text(n.to_string().into())
                 }
             }),
+            Kind::Numeric => match row.try_get::<_, Option<Numeric<'_>>>(index)? {
+                Some(number) => {
+                    if number.write_json(&mut out).is_err() {
+                        return Ok(None);
+                    }
+                    continue;
+                }
+                None => None,
+            },
             Kind::Text => row
                 .try_get::<_, Option<&str>>(index)?
                 .map(|s| Cell::Text(s.into())),

@@ -214,7 +214,7 @@ where
         .password(password)
         .ssl_mode(ssl_mode)
         .application_name("pangrova-connect-native")
-        .options(&format!(
+        .options(format!(
             "-c default_transaction_read_only=on -c statement_timeout={}",
             spec.query_timeout.as_millis()
         ));
