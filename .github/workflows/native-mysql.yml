@@ -1,0 +1,56 @@
+name: Native MySQL reader
+
+on:
+  pull_request:
+    paths:
+      - 'clients/rust/**'
+      - '.github/workflows/native-mysql.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'clients/rust/**'
+      - '.github/workflows/native-mysql.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rust-mysql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Build and locate native MySQL live tests
+        run: |
+          cargo test --locked --manifest-path clients/rust/Cargo.toml --test mysql_desktop -- --ignored --list > "$RUNNER_TEMP/mysql-live-tests.txt"
+          cat "$RUNNER_TEMP/mysql-live-tests.txt"
+          grep -q ': test$' "$RUNNER_TEMP/mysql-live-tests.txt"
+
+      - name: Prepare Oracle MySQL Community Server
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 -o mysql.tar.xz \
+            https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-linux-glibc2.28-x86_64-minimal.tar.xz
+          echo '88a70ec3dd9b55a79c0767b352022de95ff9b6ba7db439b6a7577544b4dce160  mysql.tar.xz' | sha256sum -c -
+          mkdir mysql-server
+          tar -xJf mysql.tar.xz -C mysql-server --strip-components=1
+          # Oracle's generic build needs the libaio.so.1 soname.
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 -o libaio.deb \
+            https://deb.debian.org/debian/pool/main/liba/libaio/libaio1_0.3.113-4_amd64.deb
+          echo 'd1476e4beab3d85f8a7d31de94c27472711ed3ef399ce70708e24b259426125b  libaio.deb' | sha256sum -c -
+          dpkg-deb -x libaio.deb mysql-libs
+
+      - name: Run the native MySQL acceptance tests on a private TLS instance
+        run: |
+          python3 clients/rust/tests/run_mysql_fixture.py \
+            --mysql-basedir "$RUNNER_TEMP/mysql-server" \
+            --server-library-dir "$RUNNER_TEMP/mysql-libs/usr/lib/x86_64-linux-gnu" -- \
+            cargo test --locked --manifest-path clients/rust/Cargo.toml --test mysql_desktop -- --ignored --test-threads=1 --nocapture

@@ -17,6 +17,7 @@ use tokio_postgres::config::SslMode;
 use tokio_postgres::{CancelToken, Client, Config};
 
 pub mod desktop;
+mod mysql;
 mod row;
 
 pub enum TlsMode {
@@ -58,6 +59,8 @@ pub enum ReadError {
     Connection(Option<String>),
     Query(Option<String>),
     UnsupportedType { column: usize, oid: u32 },
+    UnsupportedMySqlType { column: usize, type_id: u8 },
+    MySqlQuery(u16),
     Output,
 }
 
@@ -88,6 +91,11 @@ impl fmt::Display for ReadError {
                     "Unsupported PostgreSQL type {name} (OID {oid}) at column {column}. Cast it to text to preview it."
                 )
             }
+            Self::UnsupportedMySqlType { column, type_id } => write!(
+                f,
+                "Unsupported MySQL type {type_id} at column {column}. Cast it to a supported type to preview it."
+            ),
+            Self::MySqlQuery(code) => write!(f, "Database query failed (MySQL error {code})."),
             Self::Output => f.write_str("Preview output stopped."),
         }
     }

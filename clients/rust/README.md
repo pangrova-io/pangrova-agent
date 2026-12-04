@@ -1,6 +1,6 @@
-# Native PostgreSQL preview
+# Native database previews
 
-This Rust crate opens a PostgreSQL connection from the client process. The `postgres-preview` example reads one manually submitted query and emits a bounded JSON Lines preview. Use a database account with SELECT privileges on the intended objects.
+The desktop service supports [Oracle MySQL previews](MYSQL.md) and PostgreSQL previews. Each connection opens in the client process. The `postgres-preview` example reads one manually submitted query and emits a bounded JSON Lines preview. Use a database account with SELECT privileges on the intended objects.
 
 ```sh
 cd clients/rust
