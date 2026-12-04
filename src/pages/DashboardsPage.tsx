@@ -17,7 +17,7 @@ import {
   TrendingUp,
   Upload,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { createWidgetData } from '../data/mockData';
 import { cx, dashboardFile, downloadText, formatTime, makeId, parseDashboardFile } from '../lib/utils';
@@ -95,6 +95,12 @@ export function DashboardsPage() {
   const [renameValue, setRenameValue] = useState('');
   const [deleteWidgetId, setDeleteWidgetId] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
+  // File reads can finish in the same React batch. Reserve each ID before appending.
+  const dashboardIds = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    dashboardIds.current = new Set(dashboards.map((item) => item.id));
+  }, [dashboards]);
+
   const dashboard = dashboards.find((item) => item.id === selectedId) ?? dashboards[0];
   const deleteWidgetTarget = dashboard?.widgets.find((widget) => widget.id === deleteWidgetId);
 
@@ -190,14 +196,17 @@ export function DashboardsPage() {
     if (!file) return;
     try {
       const imported = parseDashboardFile(await file.text());
-      if (!connections.some((connection) => connection.id === imported.connectionId)) imported.connectionId = connections[0]?.id ?? '';
-      setDashboards((current) => [...current, imported]);
       setSelectedId(imported.id);
+      if (dashboardIds.current.has(imported.id)) {
+        notify({ type: 'info', title: 'Dashboard already exists', message: 'Opened the local dashboard and kept its contents.' });
+        return;
+      }
+      dashboardIds.current.add(imported.id);
+      if (!connections.some((connection) => connection.id === imported.connectionId)) imported.connectionId = connections[0]?.id ?? '';
+      setDashboards((current) => current.some((item) => item.id === imported.id) ? current : [...current, imported]);
       notify({ type: 'success', title: 'Dashboard imported', message: `${imported.widgets.length} widgets validated.` });
     } catch (error) {
       notify({ type: 'error', title: 'Import failed', message: error instanceof Error ? error.message : 'Invalid dashboard file.' });
-    } finally {
-      if (fileInput.current) fileInput.current.value = '';
     }
   };
 
@@ -218,7 +227,11 @@ export function DashboardsPage() {
             schema: 'analytics',
             tableNames: ['events', 'customers', 'orders', 'daily_metrics'],
           })}>Ask Data Agent</Button>
-          <input ref={fileInput} className="sr-only" type="file" accept=".json,application/json" aria-label="Import dashboard file" tabIndex={-1} onChange={(event) => importDashboard(event.target.files?.[0])} />
+          <input ref={fileInput} className="sr-only" type="file" accept=".json,application/json" aria-label="Import dashboard file" tabIndex={-1} onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            void importDashboard(file);
+          }} />
           <Button icon={Upload} onClick={() => fileInput.current?.click()}>Import</Button>
           <Button icon={Download} onClick={exportDashboard}>Export JSON</Button>
           <Button variant="primary" icon={Plus} onClick={() => setAddOpen(true)}>Add widget</Button>
