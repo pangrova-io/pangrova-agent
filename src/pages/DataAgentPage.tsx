@@ -71,11 +71,14 @@ function conversationPreview(conversation: DataAgentConversation): string {
 function ToolTrace({ message }: { message: DataAgentMessage }) {
   const streaming = message.status === 'streaming';
   if (message.tools.length === 0 && !streaming) return null;
+  const total = message.tools.length;
+  const completed = message.tools.filter((tool) => tool.status === 'complete').length;
+  const StatusIcon = completed === total ? Check : X;
   return (
     <details className="agent-tools" open={streaming}>
       <summary>
-        {streaming ? <LoaderCircle className="spin" size={13} /> : <Check size={13} />}
-        <span>{streaming ? 'Working through evidence' : `${message.tools.length} tools completed`}</span>
+        {streaming ? <LoaderCircle className="spin" size={13} /> : <StatusIcon size={13} />}
+        <span>{streaming ? 'Working through evidence' : `${completed} of ${total} ${total === 1 ? 'tool' : 'tools'} completed`}</span>
         <small>{streaming ? 'Live trace' : 'Inspect trace'}</small>
       </summary>
       <div className="agent-tools__list">

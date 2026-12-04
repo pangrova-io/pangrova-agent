@@ -20,7 +20,7 @@ npm test
 npm run build
 ```
 
-`npm test` 运行 Vitest 与 jsdom 测试。`npm run build` 先执行 TypeScript 类型检查，再生成 `dist/`。每个 PR 和推送到 main 的提交均运行这两项检查。
+`npm test` 运行 Vitest 与 jsdom 测试。`npm run build` 先执行 TypeScript 类型检查，再生成 `dist/`。每个 PR 和推送到 main 的提交均运行单元测试，并用 Chromium 验证生产构建上的查询、CSV/JSONL 下载和收据恢复。本地可通过 `npm run test:e2e` 运行同一浏览器用例。[浏览器安装和运行说明](e2e/README.md)
 
 ## 模块验收矩阵
 
