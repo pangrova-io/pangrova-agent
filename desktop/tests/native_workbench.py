@@ -15,8 +15,8 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
 from selenium import webdriver
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.options import ArgOptions
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -108,12 +108,33 @@ def run_test(ui, reader):
 
     def run_sql(sql):
         editor = element('[contenteditable="true"][aria-label="SQL editor"]')
+        # Xvfb has no window manager. Focus the actual native window before
+        # pasting through the same GTK clipboard/CodeMirror path a user uses.
+        subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Pangrova Studio",
+                        "windowfocus", "--sync"], check=True, timeout=5)
         editor.click()
-        editor.send_keys(Keys.CONTROL, "a", Keys.NULL, sql)
-        element('button[aria-label="Run query"]').click()
+        subprocess.run(["xclip", "-selection", "clipboard", "-in"], input=sql,
+                       text=True, check=True, timeout=5,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["xdotool", "key", "--clearmodifiers", "ctrl+a", "ctrl+v"],
+                       check=True, timeout=5)
+        run = element('button[aria-label="Run query"]')
+        try:
+            wait.until(lambda _: editor.get_property("textContent") == sql and run.is_enabled())
+        except TimeoutException as exc:
+            raise AssertionError(
+                f"CodeMirror paste did not settle: expectedLength={len(sql)}, "
+                f"actualLength={len(editor.get_property('textContent') or '')}, "
+                f"runEnabled={run.is_enabled()}, status={state()}"
+            ) from exc
+        run.click()
 
     def finished():
-        wait.until(lambda _: state() in ("finished", "failed"))
+        try:
+            wait.until(lambda _: state() in ("finished", "failed", "cancelled"))
+        except TimeoutException as exc:
+            sessions = db_value(reader, "SELECT count(*) FROM pg_stat_activity WHERE usename = 'fixture_reader'")
+            raise AssertionError(f"Run did not finish: UI status={state()}, reader backends={sessions}") from exc
         assert state() == "finished", main.text
 
     def no_reader():

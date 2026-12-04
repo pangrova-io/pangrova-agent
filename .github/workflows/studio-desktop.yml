@@ -36,7 +36,7 @@ jobs:
           sudo apt-get install --no-install-recommends -y \
             build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev \
             libssl-dev libayatana-appindicator3-dev librsvg2-dev \
-            webkit2gtk-driver python3-selenium dbus-daemon xvfb xauth postgresql-16
+            webkit2gtk-driver python3-selenium dbus-daemon xvfb xauth xclip xdotool postgresql-16
           cargo install --locked --version 2.2.0 tauri-driver
       - name: Verify and build the embedded Studio frontend
         run: |
