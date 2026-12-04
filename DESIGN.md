@@ -10,6 +10,10 @@
 
 ---
 
+## 2026-12-04 通用客户端范围
+
+产品面向多种数据库。首批通用 Connect 客户端使用 PostgreSQL 和 Oracle MySQL 的原生驱动，在本机完成认证、只读查询和流式读取；第三方数据库可通过本地驱动扩展。接口与验收条件见 [Connect 方案](clients/python/CONNECT.md)。已有 Pangrova 专属 HTTP/Flight、双 Worker 和 Tauri 桌面设计继续作为对应连接器和图形客户端的后续验收目标。
+
 ## 0. 文档阅读指南
 
 本文按以下顺序展开：
