@@ -1,20 +1,28 @@
 import CodeMirror from '@uiw/react-codemirror';
 import { sql } from '@codemirror/lang-sql';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { keymap } from '@codemirror/view';
+import { EditorView, keymap } from '@codemirror/view';
 import { useEffect, useMemo, useRef } from 'react';
-import { useApp } from '../../context/AppContext';
+import type { ThemePreference } from '../../types';
 import { useMediaQuery } from '../../hooks/usePersistentState';
 
-export function SqlEditor({ value, onChange, onRun, height = 220 }: { value: string; onChange: (value: string) => void; onRun: () => void; height?: number }) {
-  const { settings } = useApp();
+interface SqlEditorProps {
+  value: string;
+  onChange: (value: string) => void;
+  onRun: () => void;
+  height?: number;
+  theme: ThemePreference;
+  placeholder?: string;
+}
+
+export function SqlEditor({ value, onChange, onRun, height = 220, theme, placeholder = 'SELECT * FROM iceberg.analytics.events LIMIT 100;' }: SqlEditorProps) {
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   const onRunRef = useRef(onRun);
-  const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
+  const dark = theme === 'dark' || (theme === 'system' && systemDark);
   useEffect(() => {
     onRunRef.current = onRun;
   }, [onRun]);
-  const extensions = useMemo(() => [sql(), keymap.of([{ key: 'Mod-Enter', run: () => { onRunRef.current(); return true; } }])], []);
+  const extensions = useMemo(() => [sql(), EditorView.contentAttributes.of({ 'aria-label': 'SQL editor' }), keymap.of([{ key: 'Mod-Enter', run: () => { onRunRef.current(); return true; } }])], []);
 
   return (
     <div className="sql-editor">
@@ -24,8 +32,7 @@ export function SqlEditor({ value, onChange, onRun, height = 220 }: { value: str
         extensions={extensions}
         theme={dark ? oneDark : undefined}
         height={`${height}px`}
-        placeholder="SELECT * FROM iceberg.analytics.events LIMIT 100;"
-        aria-label="SQL editor"
+        placeholder={placeholder}
         basicSetup={{
           lineNumbers: true,
           foldGutter: false,

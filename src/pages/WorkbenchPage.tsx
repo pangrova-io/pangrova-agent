@@ -186,7 +186,7 @@ export function WorkbenchPage() {
               </details>
             </div>
 
-            <SqlEditor value={activeTab.sql} onChange={(sql) => updateTab(activeTab.id, { sql })} onRun={() => runQuery(activeTab.id)} height={editorHeight - 153} />
+            <SqlEditor theme={settings.theme} value={activeTab.sql} onChange={(sql) => updateTab(activeTab.id, { sql })} onRun={() => runQuery(activeTab.id)} height={editorHeight - 153} />
 
             <div className="editor-footer">
               <div className="editor-footer__meta">
