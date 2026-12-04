@@ -1,0 +1,58 @@
+name: Connect native database tests
+
+on:
+  pull_request:
+    paths:
+      - 'clients/python/**'
+      - '.github/workflows/connect.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'clients/python/**'
+      - '.github/workflows/connect.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  native-clients:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL and build the Connect wheel
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-16 python3-venv openssl libnuma1
+          python3 -m venv "$RUNNER_TEMP/connect-venv"
+          source "$RUNNER_TEMP/connect-venv/bin/activate"
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" ./clients/python
+          wheels=("$RUNNER_TEMP"/wheels/pangrova_connect-*.whl)
+          test "${#wheels[@]}" -eq 1
+          python -m pip install "${wheels[0]}[postgresql,mysql]"
+          python -m pip check
+          pangrova-connect --help
+
+      - name: Prepare Oracle MySQL Community Server
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 -o mysql.tar.xz \
+            https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-linux-glibc2.28-x86_64-minimal.tar.xz
+          echo '88a70ec3dd9b55a79c0767b352022de95ff9b6ba7db439b6a7577544b4dce160  mysql.tar.xz' | sha256sum -c -
+          mkdir mysql-server
+          tar -xJf mysql.tar.xz -C mysql-server --strip-components=1
+          # Oracle's generic x86-64 build links to the legacy libaio.so.1 soname.
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 -o libaio.deb \
+            https://deb.debian.org/debian/pool/main/liba/libaio/libaio1_0.3.113-4_amd64.deb
+          echo 'd1476e4beab3d85f8a7d31de94c27472711ed3ef399ce70708e24b259426125b  libaio.deb' | sha256sum -c -
+          dpkg-deb -x libaio.deb mysql-libs
+
+      - name: Run installed client against both TLS databases
+        run: |
+          source "$RUNNER_TEMP/connect-venv/bin/activate"
+          LD_LIBRARY_PATH="$RUNNER_TEMP/mysql-libs/usr/lib/x86_64-linux-gnu" \
+            python clients/python/tests/run_connect_ci.py \
+              --pg-bindir /usr/lib/postgresql/16/bin --mysql-basedir "$RUNNER_TEMP/mysql-server"

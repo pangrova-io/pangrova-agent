@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { finishDataAgentMessage, type DataAgentRunEnd } from '../lib/dataAgentMessage';
 import { localDataAgentProvider } from '../lib/dataAgentRuntime';
 import { makeId } from '../lib/utils';
 import type {
@@ -23,7 +24,7 @@ export function useDataAgentRuntime({
   provider = localDataAgentProvider,
 }: UseDataAgentRuntimeOptions) {
   const conversationsRef = useRef(conversations);
-  const activeRun = useRef<{ conversationId: string; controller: AbortController } | undefined>(undefined);
+  const cancelActiveRun = useRef<(() => void) | undefined>(undefined);
   const [runningConversationId, setRunningConversationId] = useState<string>();
   conversationsRef.current = conversations;
 
@@ -46,13 +47,13 @@ export function useDataAgentRuntime({
   }, []);
 
   const stop = useCallback(() => {
-    activeRun.current?.controller.abort();
+    cancelActiveRun.current?.();
   }, []);
 
   const run = useCallback(async (conversationId: string, rawPrompt: string, conversationOverride?: DataAgentConversation) => {
     const prompt = rawPrompt.trim();
     const conversation = conversationOverride ?? conversationsRef.current.find((item) => item.id === conversationId);
-    if (!prompt || !conversation || activeRun.current) return;
+    if (!prompt || !conversation || cancelActiveRun.current) return;
 
     const createdAt = new Date().toISOString();
     const userMessage: DataAgentMessage = {
@@ -72,21 +73,39 @@ export function useDataAgentRuntime({
       status: 'streaming',
     };
     setConversations((current) => {
-      const exists = current.some((item) => item.id === conversationId);
+      const existing = current.find((item) => item.id === conversationId);
+      const latest = existing ?? conversation;
       const updated: DataAgentConversation = {
-        ...conversation,
-        title: conversation.title === 'New analysis' ? prompt.slice(0, 52) : conversation.title,
+        ...latest,
+        title: latest.title === 'New analysis' ? prompt.slice(0, 52) : latest.title,
         updatedAt: createdAt,
         status: 'running',
-        messages: [...conversation.messages, userMessage, assistantMessage],
+        messages: [...latest.messages, userMessage, assistantMessage],
       };
-      return exists
+      return existing
         ? current.map((item) => item.id === conversationId ? updated : item)
         : [...current, updated];
     });
 
     const controller = new AbortController();
-    activeRun.current = { conversationId, controller };
+    const finish = (end: DataAgentRunEnd) => {
+      // A stopped provider can finish unwinding after the next run has started.
+      if (cancelActiveRun.current !== cancel) return;
+      cancelActiveRun.current = undefined;
+      setRunningConversationId(undefined);
+      setConversations((current) => current.map((item) => item.id === conversationId
+        ? {
+          ...item, status: 'idle', updatedAt: new Date().toISOString(),
+          messages: item.messages.map((message) => message.id === assistantMessage.id
+            ? finishDataAgentMessage(message, end) : message),
+        }
+        : item));
+    };
+    const cancel = () => {
+      finish({ type: 'cancelled' });
+      controller.abort();
+    };
+    cancelActiveRun.current = cancel;
     setRunningConversationId(conversationId);
 
     try {
@@ -96,7 +115,7 @@ export function useDataAgentRuntime({
         preferences,
         signal: controller.signal,
       })) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted) return;
         if (event.type === 'tool-start') {
           patchMessage(conversationId, assistantMessage.id, (message) => ({
             ...message,
@@ -117,36 +136,22 @@ export function useDataAgentRuntime({
         if (event.type === 'block') {
           patchMessage(conversationId, assistantMessage.id, (message) => ({ ...message, blocks: [...message.blocks, event.block] }));
         }
-        if (event.type === 'done') {
-          patchMessage(conversationId, assistantMessage.id, (message) => ({ ...message, status: 'complete', latencyMs: event.latencyMs }));
-        }
-        if (event.type === 'error') {
-          patchMessage(conversationId, assistantMessage.id, (message) => ({
-            ...message,
-            status: 'error',
-            blocks: [...message.blocks, { type: 'error', content: event.message }],
-          }));
-          break;
+        if (event.type === 'done' || event.type === 'error') {
+          finish(event);
+          return;
         }
       }
-      if (controller.signal.aborted) {
-        patchMessage(conversationId, assistantMessage.id, (message) => ({ ...message, status: 'cancelled' }));
-      }
+      finish({ type: 'error', message: 'The analysis provider closed the stream before reporting completion.' });
     } catch (error) {
-      const aborted = controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError');
-      patchMessage(conversationId, assistantMessage.id, (message) => aborted
-        ? { ...message, status: 'cancelled' }
-        : { ...message, status: 'error', blocks: [...message.blocks, { type: 'error', content: error instanceof Error ? error.message : 'The analysis runtime failed.' }] });
-    } finally {
-      if (activeRun.current?.controller === controller) activeRun.current = undefined;
-      setRunningConversationId(undefined);
-      setConversations((current) => current.map((conversation) => conversation.id === conversationId
-        ? { ...conversation, status: 'idle', updatedAt: new Date().toISOString() }
-        : conversation));
+      if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
+        finish({ type: 'cancelled' });
+      } else {
+        finish({ type: 'error', message: error instanceof Error ? error.message : 'The analysis runtime failed.' });
+      }
     }
   }, [appendText, patchMessage, preferences, provider, setConversations]);
 
-  useEffect(() => () => activeRun.current?.controller.abort(), []);
+  useEffect(() => stop, [stop]);
 
   return { run, stop, runningConversationId };
 }

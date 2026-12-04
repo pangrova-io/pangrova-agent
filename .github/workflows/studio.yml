@@ -1,0 +1,41 @@
+name: Studio CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Select Chromium for browser tests
+        shell: bash
+        run: |
+          browser="${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-$(command -v google-chrome || true)}"
+          if [[ -n "$browser" ]]; then
+            "$browser" --version
+            echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$browser" >> "$GITHUB_ENV"
+          else
+            npx --no-install playwright install --with-deps chromium --only-shell
+          fi
+      - name: Build Studio and run the Workbench browser test
+        run: npm run test:e2e
