@@ -7,7 +7,7 @@ cd clients/rust
 cargo build --locked --example postgres-preview
 target/debug/examples/postgres-preview \
   --host db.example.org --port 5432 --database analytics --user report_reader \
-  --ca-file /path/to/ca.pem --sql 'SELECT id, amount::text FROM sales ORDER BY id' \
+  --ca-file /path/to/ca.pem --sql 'SELECT id, amount FROM sales ORDER BY id' \
   < /path/to/private-one-line-password-input
 ```
 
@@ -23,7 +23,7 @@ The default TLS mode verifies the certificate chain and host using OpenSSL's tru
 {"rows":1,"row_bytes":31,"truncated":false}
 ```
 
-Columns and cells stay in ordinal order, including duplicate labels and null values. The library supports PostgreSQL boolean, smallint, integer, bigint, text, varchar, char and bytea. Bigints outside the JavaScript safe integer range use decimal strings. Bytea uses tagged base64. Other types return a column and type diagnostic before the header is emitted. An explicit SQL cast to text can request the server's textual representation of numeric or temporal data. A preview requires at least one output column. It accepts empty result sets with columns and rejects PostgreSQL zero-column SELECT.
+Columns and cells stay in ordinal order, including duplicate labels and null values. The library supports PostgreSQL boolean, smallint, integer, bigint, numeric/decimal, text, varchar, char and bytea. Bigints outside the JavaScript safe integer range use decimal strings. Numeric and decimal cells use JSON strings with the exact PostgreSQL value and display scale, including trailing zeros. PostgreSQL numeric special values use "NaN", "Infinity" and "-Infinity". The row byte budget applies to the entire encoded value. Bytea uses tagged base64. Other types return a column and type diagnostic before the header is emitted. An explicit SQL cast to text can request the server's textual representation of temporal data. A preview requires at least one output column. It accepts empty result sets with columns and rejects PostgreSQL zero-column SELECT.
 
 The example defaults to 100 rows and 1 MiB of encoded row records. Limits range from 1 to 10,000 rows and 1 byte to 64 MiB. The byte count covers the full row records including final newlines. Column metadata and the summary have separate framing. If another row would exceed either limit, the reader stops before emitting it and reports truncation. The driver must receive an individual PostgreSQL row before its encoded size is known.
 

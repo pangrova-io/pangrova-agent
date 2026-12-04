@@ -77,7 +77,7 @@ class NativePreviewTest(unittest.TestCase):
         return result.stderr.decode()
 
     def test_query_reads_fixture_and_preserves_positions_and_types(self):
-        sql = """SELECT id AS item, amount::text AS item, sold_on::text AS day, note,
+        sql = """SELECT id AS item, amount AS item, sold_on::text AS day, note,
                         9007199254740992::bigint AS large, decode('00ff', 'hex') AS bytes
                  FROM sales ORDER BY id"""
         columns, rows, summary = self.preview(sql)
@@ -156,9 +156,37 @@ class NativePreviewTest(unittest.TestCase):
         _, rows, _ = self.preview("SELECT 'one; statement'::text")
         self.assertEqual(rows, [["one; statement"]])
 
-    def test_unsupported_numeric_has_explicit_diagnostic(self):
-        message = self.rejected("SELECT 123456789012345678901234567890.123::numeric AS amount")
-        self.assertRegex(message.lower(), r"\bnumeric\b|\boid 1700\b")
+    def test_decimal_format_matches_postgresql(self):
+        sql = """SELECT v, v::text FROM (VALUES
+                    (0.0000::numeric), (1::numeric), (-100000000::numeric),
+                    (-0.00000001230::numeric), (123456789012345678901234567890.120030040000::numeric),
+                    (1e40::numeric), (1e-37::numeric), (56789::numeric(4, -2)),
+                    ('NaN'::numeric), ('Infinity'::numeric), ('-Infinity'::numeric),
+                    (NULL::numeric)) AS input(v)"""
+        _, rows, summary = self.preview(sql)
+        self.assertEqual(len(rows), 12)
+        self.assertFalse(summary["truncated"])
+        for number, server_text in rows:
+            self.assertEqual(number, server_text)
+        self.assertIn(["-0.00000001230"] * 2, rows)
+
+    def test_decimal_respects_exact_byte_cap(self):
+        sql = "SELECT 98765432109876543210.000::numeric"
+        _, rows, summary = self.preview(sql)
+        self.assertEqual(rows, [["98765432109876543210.000"]])
+        _, exact_rows, exact = self.preview(sql, max_bytes=summary["row_bytes"])
+        self.assertEqual(exact_rows, rows)
+        self.assertFalse(exact["truncated"])
+        _, short_rows, short = self.preview(sql, max_bytes=summary["row_bytes"] - 1)
+        self.assertEqual(short_rows, [])
+        self.assertTrue(short["truncated"])
+        for value in ("1e131071", "1e-16383"):
+            _, rows, summary = self.preview(f"SELECT {value}::numeric", max_bytes=32)
+            self.assertEqual((rows, summary["row_bytes"], summary["truncated"]), ([], 0, True))
+
+    def test_unsupported_type_has_explicit_diagnostic(self):
+        message = self.rejected("SELECT interval '1 day' AS duration")
+        self.assertIn("interval", message.lower())
 
     def test_closed_output_releases_reader(self):
         sql = "SELECT i, repeat('x', 8192) AS payload FROM generate_series(1, 8192) AS g(i)"
