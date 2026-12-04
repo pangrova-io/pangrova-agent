@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider, useApp } from './AppContext';
+import type { DataAgentConversation } from '../types';
 import type { ReactNode } from 'react';
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -79,5 +80,42 @@ describe('query supervisor demo semantics', () => {
     expect(result.current.dataAgentLaunch?.context?.tableNames).toEqual(['events']);
     act(() => result.current.clearDataAgentLaunch());
     expect(result.current.dataAgentLaunch).toBeUndefined();
+  });
+});
+
+describe('Data Agent transcript recovery', () => {
+  const storageKey = 'pangrova.data-agent-conversations.v1';
+  const context = { connectionId: 'conn-local', catalog: 'iceberg', schema: 'analytics', tableNames: [] };
+  const interrupted: DataAgentConversation = {
+    id: 'analysis', title: 'Analysis', status: 'running', createdAt: 'start', updatedAt: 'start', context,
+    messages: [{
+      id: 'answer', role: 'assistant', status: 'streaming', createdAt: 'start',
+      blocks: [{ type: 'sql', content: 'SELECT 1' }],
+      tools: [{ id: 'lookup', name: 'schema.lookup', detail: 'Looking up schema', status: 'running' }],
+    }],
+  };
+
+  it('persists a restart notice without publishing incomplete answer blocks', () => {
+    const { result } = renderHook(() => useApp(), { wrapper });
+    act(() => result.current.setDataAgentConversations([interrupted]));
+    const [saved] = JSON.parse(localStorage.getItem(storageKey)!) as DataAgentConversation[];
+    expect(saved).toMatchObject({ status: 'idle', messages: [{
+      status: 'cancelled', blocks: [{ type: 'text', content: expect.stringMatching(/restart/) }],
+      tools: [{ status: 'error', detail: 'Interrupted by restart' }],
+    }] });
+    expect(result.current.dataAgentConversations[0].messages[0].status).toBe('streaming');
+  });
+
+  it('recovers previously stored cancelled answers and stale running tools', () => {
+    const prior = interrupted.messages[0];
+    const completed = { ...prior, status: 'complete', id: 'complete', blocks: [{ type: 'text', content: 'Complete answer' }] };
+    localStorage.setItem(storageKey, JSON.stringify([{
+      ...interrupted, status: 'idle', messages: [{ ...prior, status: 'cancelled' }, completed],
+    }]));
+    const { result } = renderHook(() => useApp(), { wrapper });
+    expect(result.current.dataAgentConversations[0].messages).toMatchObject([
+      { status: 'cancelled', blocks: [], tools: [{ status: 'error' }] },
+      { status: 'complete', blocks: [{ type: 'text', content: 'Complete answer' }], tools: [{ status: 'error' }] },
+    ]);
   });
 });

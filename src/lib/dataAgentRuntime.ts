@@ -10,6 +10,7 @@ import type {
 interface AnalysisPlan {
   table: string;
   sql: string;
+  sqlSource: 'generated' | 'workbench' | 'none';
   summary: string;
   blocks: DataAgentBlock[];
   unsafe: boolean;
@@ -55,6 +56,7 @@ export function planDataAgentAnswer(
     return {
       table,
       sql: '',
+      sqlSource: 'none',
       unsafe: true,
       summary: 'I can help you analyze data, but I will not generate or execute write SQL. Use a separately approved write workflow with server-side authorization.',
       blocks: [
@@ -64,30 +66,33 @@ export function planDataAgentAnswer(
     };
   }
 
-  if (context.sql && (normalized.includes('explain') || normalized.includes('current result') || normalized.includes('this query'))) {
-    const rowsRead = context.resultSummary?.rowsRead ?? 0;
-    const rowsRetained = context.resultSummary?.rowsRetained ?? 0;
-    const summary = `This query read ${rowsRead.toLocaleString()} rows and retained ${rowsRetained.toLocaleString()} rows for inspection. The result is a preview, not a replayable cursor.`;
-    return {
-      table,
-      sql: context.sql,
-      unsafe: false,
-      summary,
-      blocks: [
-        { type: 'text', content: summary },
-        { type: 'sql', content: context.sql, label: 'Current Workbench query' },
-        {
-          type: 'metrics',
-          items: [
-            { label: 'Rows read', value: rowsRead.toLocaleString(), caption: 'reported by query receipt' },
-            { label: 'Rows retained', value: rowsRetained.toLocaleString(), caption: context.resultSummary?.truncated ? 'truncated preview' : 'complete preview' },
-            { label: 'Result owner', value: 'Single', caption: 'UI + export + Agent' },
-          ],
-        },
-        { type: 'insight', tone: 'neutral', title: 'Interpretation', content: 'Use the Profile to separate planning, scan, aggregate, and streaming time. Do not infer server-side examined rows from the retained preview.' },
-        citations(context, table),
-      ],
-    };
+  if (context.sql && /explain|current result|this query|this sql/.test(normalized)) {
+    const result = context.resultSummary;
+    const summary = result
+      ? `This query read ${result.rowsRead.toLocaleString()} rows and retained ${result.rowsRetained.toLocaleString()} rows for inspection. The result is a preview, not a replayable cursor.`
+      : 'The attached Workbench SQL has no result summary. Row counts and execution statistics are unavailable.';
+    const blocks: DataAgentBlock[] = [
+      { type: 'text', content: summary },
+      { type: 'sql', content: context.sql, label: 'Current Workbench query' },
+    ];
+    if (result) {
+      blocks.push({
+        type: 'metrics',
+        items: [
+          { label: 'Rows read', value: result.rowsRead.toLocaleString(), caption: 'reported by Workbench' },
+          { label: 'Rows retained', value: result.rowsRetained.toLocaleString(), caption: result.truncated ? 'truncated preview' : 'complete preview' },
+          { label: 'Result owner', value: 'Single', caption: 'UI + export + Agent' },
+        ],
+      });
+    }
+    blocks.push(
+      { type: 'insight', tone: 'neutral', title: 'Interpretation', content: 'Use the Profile to separate planning, scan, aggregate, and streaming time. Do not infer server-side examined rows from the retained preview.' },
+      { type: 'citations', sources: [{
+        label: context.queryId ?? 'Current Workbench query',
+        detail: result ? 'Attached SQL and Workbench result summary' : 'Attached Workbench SQL',
+      }] },
+    );
+    return { table, sql: context.sql, sqlSource: 'workbench', unsafe: false, summary, blocks };
   }
 
   if (normalized.includes('schema') || normalized.includes('table') || normalized.includes('metadata')) {
@@ -96,6 +101,7 @@ export function planDataAgentAnswer(
     return {
       table,
       sql,
+      sqlSource: 'generated',
       unsafe: false,
       summary,
       blocks: [
@@ -128,6 +134,7 @@ export function planDataAgentAnswer(
     return {
       table,
       sql: '',
+      sqlSource: 'none',
       unsafe: false,
       summary,
       blocks: [
@@ -143,6 +150,7 @@ export function planDataAgentAnswer(
     return {
       table,
       sql,
+      sqlSource: 'generated',
       unsafe: false,
       summary,
       blocks: [
@@ -169,6 +177,7 @@ export function planDataAgentAnswer(
     return {
       table,
       sql,
+      sqlSource: 'generated',
       unsafe: false,
       summary,
       blocks: [
@@ -197,6 +206,7 @@ export function planDataAgentAnswer(
     return {
       table,
       sql,
+      sqlSource: 'generated',
       unsafe: false,
       summary,
       blocks: [
@@ -239,7 +249,7 @@ export function planDataAgentAnswer(
     blocks.push({ type: 'text', content: 'A useful next cut is revenue by device and country, followed by a cohort comparison of new versus returning customers. Keep the analysis read-only and preserve the original query receipt for auditability.' });
   }
   blocks.push(citations(context, revenueTable));
-  return { table: revenueTable, sql, unsafe: false, summary, blocks };
+  return { table: revenueTable, sql, sqlSource: 'generated', unsafe: false, summary, blocks };
 }
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -288,7 +298,10 @@ export function createLocalDataAgentProvider(options: { delayMs?: number } = {})
       const schemaDetail = input.preferences.includeSchema
         ? `Resolved ${input.context.tableNames.length || 4} visible objects in ${input.context.catalog}.${input.context.schema}`
         : `Using ${input.context.catalog}.${input.context.schema} without schema context`;
-      for (const event of tool('schema', 'schema.lookup', schemaDetail, 180)) {
+      const contextStep = plan.sqlSource === 'workbench'
+        ? tool('workbench', 'workbench.context', input.context.resultSummary ? 'Used the attached Workbench result summary' : 'Used the attached Workbench SQL', 0)
+        : tool('schema', 'schema.lookup', schemaDetail, 180);
+      for (const event of contextStep) {
         await wait(delayMs, input.signal);
         yield event;
       }
@@ -297,7 +310,7 @@ export function createLocalDataAgentProvider(options: { delayMs?: number } = {})
         yield { type: 'tool-start', id: 'policy', name: 'policy.check', detail: 'Checking read-only intent' };
         await wait(delayMs, input.signal);
         yield { type: 'tool-complete', id: 'policy', detail: 'Write intent blocked', durationMs: 40, status: 'error' };
-      } else {
+      } else if (plan.sqlSource !== 'workbench') {
         for (const event of tool('policy', 'policy.check', 'Read-only role and analysis policy satisfied', 60)) {
           await wait(delayMs, input.signal);
           yield event;
@@ -306,7 +319,7 @@ export function createLocalDataAgentProvider(options: { delayMs?: number } = {})
           await wait(delayMs, input.signal);
           yield event;
         }
-        const preview = plan.sql ? buildMockResult(plan.sql, 'demo_agent_preview') : undefined;
+        const preview = plan.sqlSource === 'generated' ? buildMockResult(plan.sql, 'demo_agent_preview') : undefined;
         for (const event of tool('preview', 'query.preview', preview ? `Previewed ${preview.rowsRetained} retained rows from the local runtime` : 'Skipped query preview', 420)) {
           await wait(delayMs, input.signal);
           yield event;

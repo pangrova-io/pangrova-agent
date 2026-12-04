@@ -23,6 +23,7 @@ import {
   queryIdFor,
 } from '../data/mockData';
 import { usePersistentState } from '../hooks/usePersistentState';
+import { storedDataAgentMessage } from '../lib/dataAgentMessage';
 import { isQueryActive, isWriteSql, makeId } from '../lib/utils';
 import type {
   AgentAuditEntry,
@@ -180,18 +181,11 @@ function deserializeTabs(value: unknown): QueryTab[] {
   return restored.length > 0 ? restored : initialQueryTabs.map((tab) => ({ ...tab }));
 }
 
-function serializeDataAgentConversations(conversations: DataAgentConversation[]): unknown {
+function storedDataAgentConversations(conversations: DataAgentConversation[]): DataAgentConversation[] {
   return conversations.map((conversation) => ({
     ...conversation,
     status: 'idle',
-    messages: conversation.messages.map((message) => message.status === 'streaming'
-      ? {
-        ...message,
-        status: 'cancelled',
-        blocks: [...message.blocks, { type: 'text', content: 'Analysis was interrupted by a restart. No partial answer was published.' }],
-        tools: message.tools.map((tool) => tool.status === 'running' ? { ...tool, status: 'error', detail: 'Interrupted by restart' } : tool),
-      }
-      : message),
+    messages: conversation.messages.map(storedDataAgentMessage),
   }));
 }
 
@@ -204,7 +198,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     deserialize: deserializeDashboards,
   });
   const [dataAgentConversations, setDataAgentConversations] = usePersistentState<DataAgentConversation[]>('pangrova.data-agent-conversations.v1', [], {
-    serialize: serializeDataAgentConversations,
+    serialize: storedDataAgentConversations,
+    deserialize: (stored) => Array.isArray(stored) ? storedDataAgentConversations(stored) : [],
   });
   const [dataAgentPreferences, setDataAgentPreferences] = usePersistentState<DataAgentPreferences>('pangrova.data-agent-preferences.v1', initialDataAgentPreferences);
   const [dataAgentLaunch, setDataAgentLaunch] = useState<DataAgentLaunchRequest>();
