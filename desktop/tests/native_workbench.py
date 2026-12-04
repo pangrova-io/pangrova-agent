@@ -62,7 +62,9 @@ def desktop_session(wrapper):
                 with opener.open(f"{url}/status", timeout=1) as response:
                     if json.load(response)["value"]["ready"]:
                         break
-            except (URLError, TimeoutError):
+            # The proxy may already listen while its native driver is starting.
+            # During that interval hyper can close the request without an HTTP response.
+            except (URLError, ConnectionError, TimeoutError):
                 pass
             time.sleep(0.1)
         else:
