@@ -150,7 +150,21 @@ def run_test(ui, reader):
             "ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
     finished()
     session_cells = main.find_elements(By.CSS_SELECTOR, f"{table} tbody td")
-    assert [cell.text for cell in session_cells] == [reader["user"], "on", "true"]
+    session_values = [cell.text for cell in session_cells]
+    if session_values != [reader["user"], "on", "true"]:
+        fixture_grid = element(table)
+        diagnostics = ui.execute_script("""
+            const grid = arguments[0];
+            const cells = [...grid.querySelectorAll("tbody td")];
+            const bounds = element => {
+                const r = element.getBoundingClientRect();
+                return [r.x, r.y, r.width, r.height];
+            };
+            return { rows: grid.tBodies[0].rows.length,
+                     body: bounds(grid.closest(".results-panel__body")), grid: bounds(grid),
+                     cells: cells.map(c => [c.textContent, c.innerText, bounds(c)]) };
+        """, fixture_grid)
+        raise AssertionError(f"Fixture session grid: displayed={session_values!r}, DOM={diagnostics!r}")
     no_reader()
     print("PASS: the GUI connection reports fixture_reader, read-only transaction and TLS.", flush=True)
 
