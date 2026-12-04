@@ -1,0 +1,44 @@
+name: Native PostgreSQL reader
+
+on:
+  pull_request:
+    paths:
+      - 'clients/rust/**'
+      - '.github/workflows/native-postgres.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'clients/rust/**'
+      - '.github/workflows/native-postgres.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rust-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    defaults:
+      run:
+        working-directory: clients/rust
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build and test the native crate
+        run: |
+          cargo test --locked --all-targets
+          cargo build --locked --example postgres-preview
+      - name: Exercise the preview executable against PostgreSQL with verified TLS
+        run: |
+          python3 tests/run_postgres_fixture.py --pg-bindir /usr/lib/postgresql/16/bin -- \
+            python3 tests/live_preview.py target/debug/examples/postgres-preview
+      - name: Verify cancellation with the host process still running
+        run: |
+          python3 tests/run_postgres_fixture.py --pg-bindir /usr/lib/postgresql/16/bin -- \
+            cargo test --locked --test drop_preview -- --ignored
