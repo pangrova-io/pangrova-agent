@@ -461,24 +461,32 @@ function tableFromSql(sql: string): TableMeta {
   return mentioned.map(findTable).find(Boolean) ?? findTable('events')!;
 }
 
-export function buildMockResult(sql: string, _queryId: string): QueryResult {
+const MAX_PREVIEW_ROWS = 500;
+
+export function buildMockResult(sql: string, _queryId: string, maxPreviewRows = MAX_PREVIEW_ROWS): QueryResult {
   const table = tableFromSql(sql);
   const limitMatch = sql.match(/\blimit\s+(\d+)/i);
   const explicitLimit = limitMatch ? Number(limitMatch[1]) : undefined;
-  const retained = Math.min(explicitLimit ?? 500, 500);
-  const rowsRead = explicitLimit ?? table.rowCount ?? retained;
+  const previewLimit = Number.isNaN(maxPreviewRows) ? MAX_PREVIEW_ROWS : Math.max(0, Math.floor(maxPreviewRows));
+  const retained = Math.min(explicitLimit ?? MAX_PREVIEW_ROWS, previewLimit, MAX_PREVIEW_ROWS);
+  const rowsRead = explicitLimit ?? table.rowCount ?? MAX_PREVIEW_ROWS;
 
   if (/^\s*show\b/i.test(sql)) {
-    const rows = demoCatalogs.flatMap((catalog) =>
-      catalog.schemas.flatMap((schema) =>
-        schema.tables.map((item) => ({
-          table_catalog: catalog.name,
-          table_schema: schema.name,
-          table_name: item.name,
-          table_type: item.kind,
-        })),
-      ),
-    );
+    const rows: ResultRow[] = [];
+    let tableCount = 0;
+    for (const catalog of demoCatalogs) {
+      for (const schema of catalog.schemas) {
+        tableCount += schema.tables.length;
+        for (const item of schema.tables.slice(0, retained - rows.length)) {
+          rows.push({
+            table_catalog: catalog.name,
+            table_schema: schema.name,
+            table_name: item.name,
+            table_type: item.kind,
+          });
+        }
+      }
+    }
     return {
       columns: [
         { name: 'table_catalog', type: 'STRING' },
@@ -486,10 +494,10 @@ export function buildMockResult(sql: string, _queryId: string): QueryResult {
         { name: 'table_name', type: 'STRING' },
         { name: 'table_type', type: 'STRING' },
       ],
-      rows: rows.slice(0, retained),
-      rowsRead: rows.length,
-      rowsRetained: Math.min(rows.length, retained),
-      truncated: rows.length > retained,
+      rows,
+      rowsRead: tableCount,
+      rowsRetained: rows.length,
+      truncated: tableCount > rows.length,
       bytes: 1840,
       claimedAt: new Date().toISOString(),
       source: 'demo-flight',
@@ -497,7 +505,7 @@ export function buildMockResult(sql: string, _queryId: string): QueryResult {
   }
 
   if (/^\s*describe\b/i.test(sql)) {
-    const rows = table.columns.map((column) => ({
+    const rows = table.columns.slice(0, retained).map((column) => ({
       column_name: column.name,
       data_type: column.type,
       nullable: column.nullable ? 'YES' : 'NO',
@@ -509,9 +517,9 @@ export function buildMockResult(sql: string, _queryId: string): QueryResult {
         { name: 'nullable', type: 'STRING' },
       ],
       rows,
-      rowsRead: rows.length,
+      rowsRead: table.columns.length,
       rowsRetained: rows.length,
-      truncated: false,
+      truncated: table.columns.length > rows.length,
       bytes: 960,
       claimedAt: new Date().toISOString(),
       source: 'demo-flight',
@@ -519,14 +527,14 @@ export function buildMockResult(sql: string, _queryId: string): QueryResult {
   }
 
   if (/\bcount\s*\(/i.test(sql) && !/\bgroup\s+by\b/i.test(sql)) {
-    const rows = [{ count: rowsRead }];
+    const rows = retained > 0 ? [{ count: rowsRead }] : [];
     return {
       columns: [{ name: 'count', type: 'BIGINT' }],
       rows,
       rowsRead,
-      rowsRetained: 1,
-      truncated: false,
-      bytes: 32,
+      rowsRetained: rows.length,
+      truncated: rows.length === 0 && explicitLimit !== 0,
+      bytes: rows.length * 32,
       claimedAt: new Date().toISOString(),
       source: 'demo-flight',
     };
