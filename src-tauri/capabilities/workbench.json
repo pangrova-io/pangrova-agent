@@ -1,0 +1,13 @@
+{
+  "identifier": "workbench",
+  "description": "The packaged Workbench can read its connection label and manage one bounded preview.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-connection-profile",
+    "allow-start-preview",
+    "allow-finish-preview",
+    "allow-cancel-preview"
+  ]
+}

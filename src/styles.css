@@ -7576,3 +7576,30 @@ svg {
     display: none;
   }
 }
+
+.native-workbench {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.native-workbench .results-panel__actions .badge {
+  display: inline-flex;
+}
+
+.native-workbench .results-panel__header h2 {
+  font-size: 14px;
+}
+
+.native-workbench .result-table th {
+  padding: 4px 9px;
+}
+
+.native-workbench__target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}

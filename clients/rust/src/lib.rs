@@ -1,6 +1,7 @@
 //! A single PostgreSQL result owner for a bounded, local preview.
 
 use std::fmt;
+use std::future::{Future, pending};
 use std::io;
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ use tokio::time::timeout;
 use tokio_postgres::config::SslMode;
 use tokio_postgres::{CancelToken, Client, Config};
 
+pub mod desktop;
 mod row;
 
 pub enum TlsMode {
@@ -52,6 +54,7 @@ pub enum ReadError {
     TlsConfiguration,
     ConnectTimeout,
     QueryTimeout,
+    Cancelled,
     Connection(Option<String>),
     Query(Option<String>),
     UnsupportedType { column: usize, oid: u32 },
@@ -65,6 +68,7 @@ impl fmt::Display for ReadError {
             Self::TlsConfiguration => f.write_str("Could not configure verified TLS."),
             Self::ConnectTimeout => f.write_str("Database connection timed out."),
             Self::QueryTimeout => f.write_str("Query timed out."),
+            Self::Cancelled => f.write_str("Query cancelled."),
             Self::Connection(code) | Self::Query(code) => {
                 f.write_str(if matches!(self, Self::Connection(_)) {
                     "Database connection failed"
@@ -172,11 +176,26 @@ pub async fn read_preview<F>(
     password: &str,
     sql: &str,
     limits: PreviewLimits,
-    mut sink: F,
+    sink: F,
 ) -> Result<PreviewSummary, ReadError>
 where
     F: FnMut(&[u8]) -> io::Result<()>,
 {
+    read_preview_until(spec, password, sql, limits, sink, pending()).await
+}
+
+async fn read_preview_until<F>(
+    spec: &ConnectionSpec,
+    password: &str,
+    sql: &str,
+    limits: PreviewLimits,
+    mut sink: F,
+    cancelled: impl Future<Output = ()>,
+) -> Result<PreviewSummary, ReadError>
+where
+    F: FnMut(&[u8]) -> io::Result<()>,
+{
+    tokio::pin!(cancelled);
     spec.validate()?;
     if sql.trim().is_empty() {
         return Err(ReadError::Invalid("A query is required."));
@@ -219,10 +238,13 @@ where
             spec.query_timeout.as_millis()
         ));
     let tls = MakeTlsConnector::new(builder.build());
-    let (mut client, connection) = timeout(spec.connect_timeout, config.connect(tls.clone()))
-        .await
-        .map_err(|_| ReadError::ConnectTimeout)?
-        .map_err(|e| ReadError::Connection(e.code().map(|code| code.code().to_owned())))?;
+    let (mut client, connection) = tokio::select! {
+        biased;
+        _ = &mut cancelled => return Err(ReadError::Cancelled),
+        result = timeout(spec.connect_timeout, config.connect(tls.clone())) => result
+            .map_err(|_| ReadError::ConnectTimeout)?
+            .map_err(|e| ReadError::Connection(e.code().map(|code| code.code().to_owned())))?,
+    };
     let mut owner = ConnectionOwner {
         task: tokio::spawn(async move {
             let _ = connection.await;
@@ -232,15 +254,15 @@ where
         cancel_timeout: spec.connect_timeout.min(Duration::from_secs(2)),
         runtime: tokio::runtime::Handle::current(),
     };
-    let result = timeout(
-        spec.query_timeout,
-        read_transaction(&mut client, sql, limits, &mut sink),
-    )
-    .await
-    .unwrap_or(Err(ReadError::QueryTimeout));
+    let result = tokio::select! {
+        biased;
+        _ = &mut cancelled => Err(ReadError::Cancelled),
+        result = timeout(spec.query_timeout, read_transaction(&mut client, sql, limits, &mut sink)) =>
+            result.unwrap_or(Err(ReadError::QueryTimeout)),
+    };
     if let Some(cleanup) = owner.stop(matches!(
         result,
-        Err(ReadError::QueryTimeout | ReadError::Output)
+        Err(ReadError::QueryTimeout | ReadError::Output | ReadError::Cancelled)
     )) {
         let _ = cleanup.await;
     }
