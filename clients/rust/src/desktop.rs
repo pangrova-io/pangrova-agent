@@ -42,7 +42,13 @@ impl CommandError {
     }
 }
 
+enum Engine {
+    Postgres,
+    MySql,
+}
+
 struct Connection {
+    engine: Engine,
     spec: ConnectionSpec,
     password: String,
 }
@@ -84,8 +90,21 @@ pub struct DesktopSession {
 
 impl DesktopSession {
     pub fn new(spec: ConnectionSpec, password: String) -> Self {
+        Self::with_engine(Engine::Postgres, spec, password)
+    }
+
+    /// Create a session backed by a dedicated Oracle MySQL connection per run.
+    pub fn mysql(spec: ConnectionSpec, password: String) -> Self {
+        Self::with_engine(Engine::MySql, spec, password)
+    }
+
+    fn with_engine(engine: Engine, spec: ConnectionSpec, password: String) -> Self {
         Self {
-            connection: Arc::new(Connection { spec, password }),
+            connection: Arc::new(Connection {
+                engine,
+                spec,
+                password,
+            }),
             state: Mutex::default(),
         }
     }
@@ -217,40 +236,57 @@ async fn preview(connection: &Connection, sql: &str, cancelled: oneshot::Receive
         max_rows: MAX_ROWS,
         max_bytes: MAX_BYTES,
     };
-    let outcome = read_preview_until(
-        &connection.spec,
-        &connection.password,
-        sql,
-        limits,
-        |record| {
-            match serde_json::from_slice(record)? {
-                Frame::Columns { columns } => {
-                    preview.columns = columns;
-                    // Reserve the serialized envelope, including the largest possible rowBytes.
-                    preview.row_bytes = MAX_BYTES;
-                    let envelope = serde_json::to_vec(&preview)?.len();
-                    preview.row_bytes = 0;
-                    row_budget = MAX_BYTES.checked_sub(envelope).ok_or_else(|| {
-                        oversized_header = true;
-                        io::Error::from(io::ErrorKind::FileTooLarge)
-                    })?;
-                }
-                Frame::Row { row } => {
-                    if record.len() > row_budget - preview.row_bytes {
-                        preview.truncated = true;
-                        return Err(io::ErrorKind::FileTooLarge.into());
-                    }
-                    preview.row_bytes += record.len();
-                    preview.rows.push(row);
-                }
+    let sink = |record: &[u8]| {
+        match serde_json::from_slice(record)? {
+            Frame::Columns { columns } => {
+                preview.columns = columns;
+                // Reserve the serialized envelope, including the largest possible rowBytes.
+                preview.row_bytes = MAX_BYTES;
+                let envelope = serde_json::to_vec(&preview)?.len();
+                preview.row_bytes = 0;
+                row_budget = MAX_BYTES.checked_sub(envelope).ok_or_else(|| {
+                    oversized_header = true;
+                    io::Error::from(io::ErrorKind::FileTooLarge)
+                })?;
             }
-            Ok(())
-        },
-        async {
-            let _ = cancelled.await;
-        },
-    )
-    .await;
+            Frame::Row { row } => {
+                if record.len() > row_budget - preview.row_bytes {
+                    preview.truncated = true;
+                    return Err(io::ErrorKind::FileTooLarge.into());
+                }
+                preview.row_bytes += record.len();
+                preview.rows.push(row);
+            }
+        }
+        Ok(())
+    };
+    let cancel = async {
+        let _ = cancelled.await;
+    };
+    let outcome = match connection.engine {
+        Engine::Postgres => {
+            read_preview_until(
+                &connection.spec,
+                &connection.password,
+                sql,
+                limits,
+                sink,
+                cancel,
+            )
+            .await
+        }
+        Engine::MySql => {
+            crate::mysql::read(
+                &connection.spec,
+                &connection.password,
+                sql,
+                limits,
+                sink,
+                cancel,
+            )
+            .await
+        }
+    };
     match outcome {
         Ok(summary) => {
             preview.truncated = summary.truncated;
